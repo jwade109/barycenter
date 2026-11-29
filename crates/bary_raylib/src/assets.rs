@@ -49,7 +49,7 @@ impl Assets {
         let thruster_shader =
             raylib
                 .handle
-                .load_shader(&raylib.thread, None, Some("assets/shaders/thruster.fs"));
+                .load_shader(&raylib.thread, None, Some("assets/shaders/thruster_plume.fs"));
 
         let terrain_spritesheet = raylib
             .handle

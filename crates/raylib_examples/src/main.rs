@@ -39,7 +39,7 @@ fn main() {
         .build();
 
     let texture_path = "assets/space.png";
-    let shader_path = "assets/shaders/thruster.fs";
+    let shader_path = "assets/shaders/thruster_plume.fs";
 
     // Load texture texture to apply shaders
     let texture = rl.load_texture(&thread, texture_path).unwrap();

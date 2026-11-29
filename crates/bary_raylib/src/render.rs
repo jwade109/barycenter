@@ -408,8 +408,6 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
     draw_lights(&mut c, world, client);
 
-    draw_thruster_plumes(&mut c, world, client);
-
     draw_trackers(&mut c, &world.tracking, client.alt_mode);
 
     if let SceneGraph::Editor(e) = &client.scene_graph {
@@ -473,7 +471,7 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
     draw_chat(d, &client.chat, client.screen_dims, &client.assets);
 
-    draw_thruster_shader(d, world, client, (500.0, 600.0, 0.4).into(), camera.zoom);
+    draw_thruster_plumes_shader(d, world, client, &camera);
 
     // draw_imgui(d, gui, assets);
 
@@ -1637,12 +1635,35 @@ fn set_shader_value<T: ShaderV>(shader: &mut Shader, name: &str, value: T) {
     shader.set_shader_value(loc, value);
 }
 
-fn draw_thruster_shader(
+fn draw_thruster_plumes_shader(
     d: &mut RaylibDrawHandle,
     world: &World,
     client: &mut FrontEnd,
+    camera: &Camera,
+) {
+    for (thruster_id, thruster) in world.thrusters.iter() {
+        if thruster.clamped_throttle() < 0.01 {
+            continue;
+        }
+
+        let part = world.parts.get(*thruster_id).unwrap();
+        let grid = world.grids.get(part.grid_id).unwrap();
+        let mut iso = grid.origin() * part.region.center_isometry();
+
+        let screen_width = DVec2::new(d.get_screen_width() as f64, d.get_screen_height() as f64);
+        iso.translation = camera.world_to_screen(iso.translation, screen_width);
+        iso.rotation += PI_64 - camera.isometry.rotation;
+
+        draw_thruster_shader(d, client, iso, camera.zoom, world.ticks)
+    }
+}
+
+fn draw_thruster_shader(
+    d: &mut RaylibDrawHandle,
+    client: &mut FrontEnd,
     iso: Isometry2d,
     zoom: f32,
+    ticks: u64,
 ) {
     if !client.assets.thruster_shader.is_shader_valid() {
         warn!("Invalid thruster shader");
@@ -1651,7 +1672,7 @@ fn draw_thruster_shader(
 
     let shader = &mut client.assets.thruster_shader;
 
-    let current_time: f32 = apparent_elapsed_time(world.ticks).as_secs_f32();
+    let current_time: f32 = apparent_elapsed_time(ticks).as_secs_f32();
     set_shader_value(shader, "_current_time", current_time);
 
     let resolution = [d.get_render_width() as f32, d.get_render_height() as f32];
@@ -1677,63 +1698,6 @@ fn draw_thruster_shader(
         s.get_render_height(),
         Color::WHITE,
     );
-}
-
-fn draw_thruster_plumes(d: &mut RaylibDrawHandle, world: &World, client: &FrontEnd) {
-    let camera = some_or_return!(client.scene_graph.camera(world));
-
-    if camera.zoom < 2.0 {
-        return;
-    }
-
-    let time_offset = apparent_elapsed_time(world.ticks).subsec_millis() as f64 / 1000.0;
-
-    for (e, t) in world.thrusters.iter() {
-        if t.clamped_throttle() < 0.001 {
-            continue;
-        }
-
-        let Ok(part) = world.parts.try_get(*e) else {
-            continue;
-        };
-
-        let Ok(grid) = world.grids.try_get(part.grid_id) else {
-            continue;
-        };
-
-        let origin = grid.origin();
-
-        let mut part_iso = part_isometry(origin, part.region);
-        let mut dims = part.region.part_aligned_dims().to_meters().as_dvec2();
-        let p = part_iso.translation + part_iso.local_y() * dims.y / 2.0;
-        dims.x *= 2.0 * t.clamped_throttle() as f64;
-        let offset = part_iso.local_x() * dims.x;
-        let mut iso = part_iso;
-        iso.translation -= offset;
-
-        let center_isometry = origin * part.region.center_isometry();
-
-        let max_length = t.clamped_throttle() as f64 * 6.0 + 5.0;
-        let base_width = 0.02;
-        let max_width = 4.0;
-
-        for (rs, c) in [(1.0, Color::RED), (0.8, Color::ORANGE), (0.5, Color::WHITE)] {
-            for s in linspace(0.0, 1.0, 12) {
-                let x = s as f64 * max_length;
-                let l = (time_offset * 50.0 + x) % max_length;
-                let p = center_isometry.tr() - center_isometry.local_x() * l;
-                let s = l / max_length;
-                let mut r = base_width + max_width * s;
-                let alpha = 0.2 * ((1.0 - s) * t.clamped_throttle() as f64).clamp(0.0, 0.6);
-                let rand = rand(0.9, 1.1) as f64;
-                if r > 0.01 {
-                    fill_circle(d, p, r * rs * rand, c.alpha(alpha as f32));
-                }
-            }
-        }
-
-        draw_light_source(d, p, dims.x, Color::RED);
-    }
 }
 
 fn draw_lights(d: &mut RaylibDrawHandle, world: &World, client: &FrontEnd) {
