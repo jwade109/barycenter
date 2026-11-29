@@ -13,7 +13,10 @@ pub struct Assets {
     lato_regular: Option<Rc<Font>>,
     fira_code: Option<Rc<Font>>,
     consolas: Option<Rc<Font>>,
+
     pub thruster_shader: Shader,
+    pub bloom_shader: Shader,
+
     pub part_textures: BTreeMap<String, Texture2D>,
     pub __animation: MaybeTexture,
     pub terrain_spritesheet: MaybeTexture,
@@ -46,10 +49,16 @@ impl Assets {
             }
         }
 
-        let thruster_shader =
+        let thruster_shader = raylib.handle.load_shader(
+            &raylib.thread,
+            None,
+            Some("assets/shaders/thruster_plume.fs"),
+        );
+
+        let bloom_shader =
             raylib
                 .handle
-                .load_shader(&raylib.thread, None, Some("assets/shaders/thruster_plume.fs"));
+                .load_shader(&raylib.thread, None, Some("assets/shaders/bloom.fs"));
 
         let terrain_spritesheet = raylib
             .handle
@@ -71,6 +80,7 @@ impl Assets {
             fira_code,
             consolas,
             thruster_shader,
+            bloom_shader,
             part_textures,
             __animation: None,
             terrain_spritesheet,
@@ -95,8 +105,8 @@ fn load_font(raylib: &mut Raylib, filename: &str) -> Option<Rc<Font>> {
 }
 
 pub struct Raylib {
-    handle: RaylibHandle,
-    thread: RaylibThread,
+    pub handle: RaylibHandle,
+    pub thread: RaylibThread,
 }
 
 impl Raylib {
@@ -123,6 +133,15 @@ impl Raylib {
 
     pub fn draw(&mut self, func: impl FnMut(RaylibDrawHandle)) {
         self.handle.draw(&self.thread, func);
+    }
+
+    pub fn draw_to_texture(
+        &mut self,
+        framebuffer: &mut RenderTexture2D,
+        func: impl FnMut(raylib::prelude::RaylibTextureMode<'_, raylib::RaylibHandle>),
+    ) {
+        self.handle
+            .draw_texture_mode(&self.thread, framebuffer, func)
     }
 
     pub fn handle(&self) -> &RaylibHandle {

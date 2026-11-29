@@ -632,15 +632,15 @@ fn draw_animations(d: &mut RaylibDrawHandle, animations: &Components<AppearingTe
 fn draw(d: &mut RaylibDrawHandle, app: &mut GameApp, ui: Tree<UiMessage>) {
     d.clear_background(Color::BLACK);
 
-    if let Some(blob) = &app.frontend.assets.blob {
-        d.draw_texture_ex(
-            blob,
-            Vector2::new(100.0, 100.0),
-            0.0,
-            0.5,
-            Color::WHITE.alpha(0.3),
-        );
-    }
+    // if let Some(blob) = &app.frontend.assets.blob {
+    //     d.draw_texture_ex(
+    //         blob,
+    //         Vector2::new(100.0, 100.0),
+    //         0.0,
+    //         0.5,
+    //         Color::WHITE.alpha(0.3),
+    //     );
+    // }
 
     if app.frontend.scene_graph.should_draw_world() {
         draw_world(app.backend.world(), &mut app.frontend, d);
@@ -659,6 +659,22 @@ fn draw(d: &mut RaylibDrawHandle, app: &mut GameApp, ui: Tree<UiMessage>) {
         Color::BLACK.alpha(0.8),
     );
 }
+
+// fn apply_bloom(raylib: &mut Raylib, client: &mut FrontEnd) -> RenderTexture2D {
+//     raylib.draw_to_texture(&mut framebuffer, |mut d| {
+//         d.draw_shader_mode(&mut client.assets.bloom_shader, |mut d| {
+//             d.draw_rectangle(
+//                 0,
+//                 0,
+//                 d.get_render_width(),
+//                 d.get_render_height(),
+//                 Color::WHITE,
+//             );
+//         });
+//     });
+
+//     framebuffer
+// }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
@@ -693,8 +709,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             app.on_ui_event(c);
         }
 
-        raylib.draw(|mut d: RaylibDrawHandle<'_>| {
-            draw(&mut d, &mut app, ui.clone());
+        let mut framebuffer = raylib
+            .handle
+            .load_render_texture(
+                &raylib.thread,
+                raylib.handle.get_render_width() as u32,
+                raylib.handle.get_render_height() as u32,
+            )
+            .unwrap();
+
+        raylib
+            .handle
+            .draw_texture_mode(&raylib.thread, &mut framebuffer, |mut d| {
+                d.draw(&raylib.thread, |mut d| {
+                    draw(&mut d, &mut app, ui.clone());
+                })
+            });
+
+        raylib.draw(|mut d| {
+            d.clear_background(Color::BLACK);
+            let mut s = d.begin_shader_mode(&mut app.frontend.assets.bloom_shader);
+            s.draw_texture(&framebuffer, 0, 0, Color::WHITE);
         });
 
         sounds.play_sounds(std::mem::take(&mut app.frontend.sounds));

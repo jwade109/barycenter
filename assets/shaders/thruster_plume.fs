@@ -42,12 +42,12 @@ void main() {
     coord.x /= 0.002 * _scale;
     coord.y /= 0.02 * _scale;
 
-    float len = 400;
+    float len = 180;
     float r_start = 50;
 
     float field = 0.0;
     float r_slope = -1.5;
-    float light_radius = 200;
+    float light_radius = 130;
 
     float rand = sin(coord.y / 10 + _current_time * 100);
 
