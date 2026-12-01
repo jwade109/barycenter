@@ -53,5 +53,5 @@ void main()
     }
 
     // Calculate final fragment color
-    FragColor = ((sum/(samples*samples)) + source)*colDiffuse;
+    FragColor = source * 1.5; // ((sum/(samples*samples)) + source)*colDiffuse;
 }

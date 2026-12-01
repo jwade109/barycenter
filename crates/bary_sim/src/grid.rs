@@ -42,9 +42,10 @@ impl VehicleGrid {
     pub fn can_insert_part(&self, pl: GridRegion, layer: PartLayer) -> bool {
         for cell in pl.cells() {
             if let Some(occ) = self.get_parts_at(cell)
-                && occ.at_layer(layer).is_some() {
-                    return false;
-                }
+                && occ.at_layer(layer).is_some()
+            {
+                return false;
+            }
         }
         true
     }
@@ -107,9 +108,16 @@ impl VehicleGrid {
         self.body_frame_forces.rotation / moment_of_inertia
     }
 
+    /// The radius of a circle which is guaranteed to contain the entire
+    /// grid. Might be a little bigger.
     pub fn bounding_radius(&self) -> f32 {
         let half_dims = self.dims().to_meters() / 2.0;
         half_dims.length() * 1.03
+    }
+
+    /// The radius within which collisions might occur.
+    pub fn collision_radius(&self) -> f32 {
+        self.bounding_radius() / 2.0
     }
 
     pub fn dims(&self) -> PartCoord {
@@ -235,8 +243,10 @@ impl VehicleGrid {
                     continue;
                 }
 
-                let collision_distance =
-                    first.bounding_radius() as f64 + second.bounding_radius() as f64;
+                let r1 = first.bounding_radius() as f64 / 2.0;
+                let r2 = second.bounding_radius() as f64 / 2.0;
+
+                let collision_distance = r1 + r2;
 
                 let p = first.centroid_isometry().tr();
                 let q = second.centroid_isometry().tr();

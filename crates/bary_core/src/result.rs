@@ -33,6 +33,7 @@ pub enum BaryError {
     TomlDe(toml::de::Error),
     BincodeError,
     FailedToSerialize(TableIdent),
+    Generic(String),
 }
 
 impl std::error::Error for BaryError {}

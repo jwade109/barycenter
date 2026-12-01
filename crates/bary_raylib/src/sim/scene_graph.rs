@@ -1,7 +1,7 @@
 use crate::{EditorState, FreeFlying};
 use bary_core::prelude::*;
 use bary_input::InputState;
-use bary_sim::{Camera, World};
+use bary_sim::{Camera, PlayerPosition, World};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scene {
@@ -62,7 +62,18 @@ impl LockedState {
 
     pub fn get_camera(&self, world: &World) -> Option<Camera> {
         let player = world.players.get(self.player_id)?;
-        Some(Camera::new(player.pos, self.zoom))
+
+        let iso = match &player.pos {
+            PlayerPosition::Free { pos, .. } => *pos,
+            PlayerPosition::Piloting(id) => {
+                let grid = world.grids.get(*id)?;
+                let mut iso = grid.centroid_isometry();
+                iso.rotation -= PI_64 / 2.0;
+                iso
+            }
+        };
+
+        Some(Camera::new(iso, self.zoom))
     }
 }
 

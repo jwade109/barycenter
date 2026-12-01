@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use bary_core::prelude::*;
 use bary_ipc::ServerRequest;
-use bary_sim::{JoystickPosition, PlayerControls, Sender, World, WorldDelta};
+use bary_sim::{JoystickPosition, PlayerControls, PlayerPosition, Sender, World, WorldDelta};
 
 pub struct PlayerController {
     selected_player: Option<Ent>,
@@ -88,12 +88,14 @@ impl PlayerController {
 
     fn select_a_player_ui(&mut self, ui: &mut egui::Ui, world: &World) {
         for (id, player) in world.players.iter() {
-            let label = format!(
-                "{} {} {}",
-                id,
-                player.username,
-                distance_str_v(player.pos.tr())
-            );
+            let pos = match &player.pos {
+                PlayerPosition::Free { pos, .. } => distance_str_v(pos.tr()),
+                PlayerPosition::Piloting(id) => {
+                    format!("Piloting {id}")
+                }
+            };
+
+            let label = format!("{} {} {}", id, player.username, pos,);
             if ui.button(label).clicked() {
                 self.selected_player = Some(*id);
             }

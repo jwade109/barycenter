@@ -362,10 +362,13 @@ fn draw_orbits(d: &mut RaylibDrawHandle, world: &World) {
     }
 
     for player in world.players.values() {
+        let PlayerPosition::Free { pos, vel } = &player.pos else {
+            continue;
+        };
         let parent_id = some_or_continue!(player.orbital_parent);
         let planet = some_or_continue!(world.planets.get(parent_id));
-        let pos = player.pos.tr() - planet.pos.tr();
-        let vel = player.vel.tr() - planet.vel.tr();
+        let pos = pos.tr() - planet.pos.tr();
+        let vel = vel.tr() - planet.vel.tr();
         if let Some(orbit) = SparseOrbit::from_pv((pos, vel), planet.body, Nanotime::zero()) {
             draw_orbit(d, planet.pos.tr(), &orbit, Color::TEAL);
         }
@@ -484,13 +487,17 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
 fn draw_parts_under_players(d: &mut RaylibDrawHandle, world: &World) {
     for player in world.players.values() {
+        let PlayerPosition::Free { pos, vel } = &player.pos else {
+            continue;
+        };
+
         // TODO(optimization) spatial data structure for grids!
         for grid in world.grids.values() {
-            let player_in_grid_local = grid.origin().in_frame(player.pos.tr());
+            let player_in_grid_local = grid.origin().in_frame(pos.tr());
             let p = PartCoord::from_meters_floored(player_in_grid_local);
             let parts = grid.get_parts_at(p);
             if let Some(parts) = parts {
-                draw_grid_coord(d, grid.origin(), p, Color::RED);
+                draw_grid_coord(d, grid.origin(), p, Color::RED, true);
                 for (layer, part_id) in parts.iter() {
                     let part = world.parts.get(part_id).expect("Expected a part");
                     draw_grid_region(
@@ -509,22 +516,26 @@ fn draw_parts_under_players(d: &mut RaylibDrawHandle, world: &World) {
 
 fn draw_players(d: &mut RaylibDrawHandle, players: &Components<Player>, alt_mode: bool) {
     for (id, player) in players.iter() {
+        let PlayerPosition::Free { pos, vel } = &player.pos else {
+            continue;
+        };
+
         if player.is_connected {
-            fill_circle(d, player.pos.tr(), 0.2, Color::GRAY);
-            draw_isometry_axes(d, player.pos, "", DVec2::splat(0.6));
+            fill_circle(d, pos.tr(), 0.2, Color::GRAY);
+            draw_isometry_axes(d, *pos, "", DVec2::splat(0.6));
         } else {
-            draw_circle(d, player.pos.tr(), 0.2, Color::TEAL);
-            draw_circle(d, player.pos.tr(), 0.5, Color::BLUE);
+            draw_circle(d, pos.tr(), 0.2, Color::TEAL);
+            draw_circle(d, pos.tr(), 0.5, Color::BLUE);
         }
         if alt_mode {
             let text = format!(
                 "{} {} {} {:?}",
                 id,
                 player.username,
-                velocity_str_v(player.vel.tr()),
+                velocity_str_v(vel.tr()),
                 player.controls
             );
-            draw_text(d, player.pos, &text, 0.2);
+            draw_text(d, *pos, &text, 0.2);
         }
     }
 }
@@ -646,9 +657,14 @@ pub fn draw_grid_coord(
     origin: Isometry2d,
     coord: PartCoord,
     color: Color,
+    fill: bool,
 ) {
     let iso = origin.offset(coord.to_meters());
-    draw_rectangle(d, iso, Vec2::splat(PartCoord::CELL_WIDTH), color, 0.03);
+    if fill {
+        fill_rectangle(d, iso, Vec2::splat(PartCoord::CELL_WIDTH), color);
+    } else {
+        draw_rectangle(d, iso, Vec2::splat(PartCoord::CELL_WIDTH), color, 0.03);
+    }
 }
 
 pub fn draw_grid_lattice_point(
@@ -676,7 +692,7 @@ pub fn draw_hovered_part_cursor(d: &mut RaylibDrawHandle, world: &World, client:
         Color::GRAY
     };
 
-    draw_grid_coord(d, grid.origin(), gridloc.coord, color);
+    draw_grid_coord(d, grid.origin(), gridloc.coord, color, false);
 }
 
 pub fn draw_mouse_screen_position(d: &mut RaylibDrawHandle, mouse_screen_position: Option<Vec2>) {
@@ -1153,6 +1169,18 @@ pub fn draw_parts(
     }
 }
 
+pub fn draw_grid_silhouette(
+    d: &mut RaylibDrawHandle,
+    grid: &VehicleGrid,
+    grid_origin: Isometry2d,
+    color: Color,
+) {
+    for occ in grid.occupancy.keys() {
+        let coord = PartCoord::new(*occ);
+        draw_grid_coord(d, grid_origin, coord, color, true);
+    }
+}
+
 pub fn draw_computer_targets(d: &mut RaylibDrawHandle, world: &World) {
     for (cpu_id, cpu) in world.computers.iter() {
         let Ok(part) = world.parts.try_get(*cpu_id) else {
@@ -1167,13 +1195,12 @@ pub fn draw_computer_targets(d: &mut RaylibDrawHandle, world: &World) {
             continue;
         };
 
-        draw_isometry_axes(d, pose, &grid.name, DVec2::new(1.0, 0.4));
-
-        for occ in grid.occupancy.keys() {
-            let coord = PartCoord::new(*occ);
-            let origin = pose.offset(-grid.centroid());
-            draw_grid_coord(d, origin, coord, Color::TEAL);
-        }
+        draw_grid_silhouette(
+            d,
+            grid,
+            pose.offset(-grid.center_of_mass),
+            Color::GRAY.alpha(0.2),
+        );
     }
 }
 
@@ -1431,8 +1458,10 @@ fn draw_selection_info(
     if let Some(gridloc) = free.hovered_vehicle {
         let grid = ok_or_return!(grids.try_get(gridloc.grid_id));
         let loc = grid.centroid_isometry();
-        let r = grid.bounding_radius() * 1.4;
+        let r = grid.bounding_radius();
         draw_circle(d, loc.translation, r, Color::GREEN);
+        let r = grid.collision_radius();
+        draw_circle(d, loc.translation, r, Color::YELLOW);
     }
     for loc in &free.selected_vehicles {
         let grid = ok_or_return!(grids.try_get(loc.grid_id));
@@ -1642,7 +1671,7 @@ fn draw_thruster_plumes_shader(
     camera: &Camera,
 ) {
     for (thruster_id, thruster) in world.thrusters.iter() {
-        if thruster.clamped_throttle() < 0.01 {
+        if !thruster.is_visibly_firing() {
             continue;
         }
 

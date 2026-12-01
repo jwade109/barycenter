@@ -135,6 +135,7 @@ impl GameApp {
             self.backend.world(),
             &mut self.frontend,
             self.terminal.is_focused(),
+            self.ui_state.is_on_gui(),
         );
 
         for delta in deltas.take().into_iter().chain(post_deltas.take()) {
@@ -239,6 +240,15 @@ impl GameApp {
                 let delta = WorldDelta::SetPlayerControls(id, ctrl);
                 self.backend.request_delta(delta);
             }
+        }
+
+        if let Some(id) = self.backend.allocated_player_id()
+            && self
+                .frontend
+                .is_satisfied("player_controller::toggle_piloting_state")
+        {
+            let delta = WorldDelta::TogglePlayerPilotingState(id);
+            self.backend.request_delta(delta);
         }
     }
 

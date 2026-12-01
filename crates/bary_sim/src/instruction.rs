@@ -1,4 +1,5 @@
 use bary_core::prelude::*;
+use bary_orbital::VehicleControl;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
@@ -10,6 +11,7 @@ pub enum Instruction {
     Drift,
     DeltaV(DVec2),
     HoldRelativePosition(Ent, DVec2),
+    ManualControl(VehicleControl),
 }
 
 // impl Instruction {
@@ -63,6 +65,9 @@ impl std::fmt::Display for Instruction {
             Instruction::HoldRelativePosition(id, rel) => {
                 write!(f, "REL {} {:0.2}", id, rel)
             }
+            Instruction::ManualControl(ctrl) => {
+                write!(f, "MAN {:0.1} {:0.1}", ctrl.attitude, ctrl.plus_x.throttle)
+            }
         }
     }
 }
@@ -90,9 +95,10 @@ impl TimedInstruction {
 
     pub fn tick(&mut self) {
         if let Some(dur) = &mut self.duration
-            && *dur > 0 {
-                *dur -= 1;
-            }
+            && *dur > 0
+        {
+            *dur -= 1;
+        }
     }
 
     pub fn is_complete(&self) -> bool {

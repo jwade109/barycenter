@@ -1,15 +1,24 @@
 use bary_core::prelude::*;
-use early_returns::some_or_return;
+use bary_orbital::VehicleControl;
+use early_returns::{ok_or_return, some_or_return};
 use serde::{Deserialize, Serialize};
 
-use crate::{NOMINAL_DT, Planet, VehicleGrid, World};
+use crate::{
+    Instruction, NOMINAL_DT, Planet, TimedInstruction, VehicleGrid, World, get_primary_cpu_id,
+    set_cpu_instruction, set_grid_as_drifting,
+};
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub enum PlayerPosition {
+    Free { pos: Isometry2d, vel: Isometry2d },
+    Piloting(Ent),
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Player {
     pub is_connected: bool,
     pub username: String,
-    pub pos: Isometry2d,
-    pub vel: Isometry2d,
+    pub pos: PlayerPosition,
     pub controls: Option<PlayerControls>,
     pub orbital_parent: Option<Ent>,
 }
@@ -20,8 +29,7 @@ impl Player {
         let player = Player {
             is_connected: true,
             username,
-            pos,
-            vel,
+            pos: PlayerPosition::Free { pos, vel },
             controls: None,
             orbital_parent: None,
         };
@@ -83,26 +91,32 @@ impl Player {
     }
 
     fn update_orbital_dynamics(&mut self, planets: &Components<Planet>) {
-        let planet_id = some_or_return!(self.orbital_parent);
-        let planet = some_or_return!(planets.get(planet_id));
-        let v = self.pos.translation - planet.pos.translation;
-        let accel = planet.gravity(v);
-        self.vel.translation += accel * NOMINAL_DT;
+        if let PlayerPosition::Free { pos, vel } = &mut self.pos {
+            let planet_id = some_or_return!(self.orbital_parent);
+            let planet = some_or_return!(planets.get(planet_id));
+            let v = pos.translation - planet.pos.translation;
+            let accel = planet.gravity(v);
+            vel.translation += accel * NOMINAL_DT;
+        }
     }
 
-    fn update(&mut self, planets: &Components<Planet>, grids: &Components<VehicleGrid>) {
+    fn free_update(&mut self, planets: &Components<Planet>, grids: &Components<VehicleGrid>) {
         self.update_orbital_dynamics(planets);
+
+        let PlayerPosition::Free { pos, vel } = &mut self.pos else {
+            return;
+        };
 
         let ctrl = self.controls.unwrap_or_default();
         let body_fixed_dir = ctrl.to_dir();
-        let world_dir = rotate_f64(body_fixed_dir, self.pos.rotation);
+        let world_dir = rotate_f64(body_fixed_dir, pos.rotation);
         let mut acc = Isometry2d::new(world_dir * 20.0, ctrl.a.to_i8() as f64 * 6.0);
 
         if ctrl.is_relative_braking {
             // TODO(optimization)
             let mut best: Option<(f64, DVec2)> = None;
             for grid in grids.values() {
-                let dist = grid.centroid_isometry().tr().distance(self.pos.tr());
+                let dist = grid.centroid_isometry().tr().distance(pos.tr());
                 if dist < 1000.0 {
                     if let Some(best) = &mut best {
                         if dist < best.0 {
@@ -115,23 +129,105 @@ impl Player {
             }
 
             if let Some((_, target_vel)) = best {
-                let error = target_vel - self.vel.tr();
+                let error = target_vel - vel.tr();
                 acc.translation += error * 3.0
             }
         }
 
-        self.vel += acc * NOMINAL_DT;
-        self.pos += self.vel * NOMINAL_DT;
+        *vel += acc * NOMINAL_DT;
+        *pos += *vel * NOMINAL_DT;
 
-        self.pos.rotation = wrap_pi_npi_f64(self.pos.rotation);
+        pos.rotation = wrap_pi_npi_f64(pos.rotation);
 
-        self.vel.rotation *= 0.97;
+        vel.rotation *= 0.97;
+    }
+
+    fn piloting_update(world: &mut World, player_id: Ent) {
+        let player = world.players.get(player_id).unwrap();
+
+        let PlayerPosition::Piloting(grid_id) = player.pos else {
+            return;
+        };
+
+        let Some(ctrl) = player.controls else {
+            return;
+        };
+
+        let cpu_id = ok_or_return!(get_primary_cpu_id(grid_id, &world.grids));
+        let mut vc = VehicleControl::default();
+
+        vc.attitude = ctrl.a.to_i8() as f64 * 100.0;
+
+        vc.plus_x.throttle = 0.3 * (ctrl.y.to_i8() > 0) as u8 as f32;
+        vc.neg_x.throttle = 0.3 * (ctrl.y.to_i8() < 0) as u8 as f32;
+
+        vc.plus_y.throttle = (ctrl.x.to_i8() > 0) as u8 as f32;
+        vc.plus_y.use_rcs = true;
+
+        vc.neg_y.throttle = (ctrl.x.to_i8() < 0) as u8 as f32;
+        vc.neg_y.use_rcs = true;
+
+        let ti = Instruction::ManualControl(vc).into();
+        _ = set_cpu_instruction(world, cpu_id, ti);
+    }
+
+    fn update(world: &mut World, player_id: Ent) {
+        let player = world.players.try_get_mut(player_id).unwrap();
+        // only does anything if player is not attached to a grid
+        player.free_update(&world.planets, &world.grids);
+        // only does anything if player is piloting a grid
+        Self::piloting_update(world, player_id);
+    }
+
+    /// Attempts to pilot the nearby grid.
+    /// Fails if the player is not near a grid,
+    /// or if the grid is already being piloted by another player.
+    /// On success, returns the ID of the newly piloted grid.
+    /// Fails if the player is already piloting a grid.
+    pub(crate) fn toggle_pilot_state(world: &mut World, player_id: Ent) -> BaryResult<Ent> {
+        let player = world.players.try_get_mut(player_id)?;
+
+        match player.pos {
+            PlayerPosition::Free { pos, .. } => {
+                // TODO(optimization)
+                let mut best: Option<(f64, Ent)> = None;
+                for (grid_id, grid) in world.grids.iter() {
+                    let dist = grid.centroid_isometry().tr().distance(pos.tr());
+                    if dist < grid.bounding_radius() as f64 {
+                        if let Some((best, id)) = &mut best {
+                            *best = dist;
+                            *id = *grid_id;
+                        } else {
+                            best = Some((dist, *grid_id));
+                        }
+                    }
+                }
+
+                if let Some((_, best_id)) = best {
+                    player.pos = PlayerPosition::Piloting(best_id);
+                    Ok(best_id)
+                } else {
+                    Err(BaryError::Generic("Failed to enter".into()))
+                }
+            }
+            PlayerPosition::Piloting(id) => {
+                let grid = world.grids.try_get(id)?;
+                player.pos = PlayerPosition::Free {
+                    pos: grid.centroid_isometry(),
+                    vel: grid.velocity,
+                };
+                return Ok(id);
+            }
+        }
     }
 
     /// Updates all players.
     pub(crate) fn update_all(world: &mut World) {
-        for player in world.players.values_mut() {
-            player.update(&world.planets, &world.grids);
+        // TODO(gross) making a vector for every player??
+        // this is borrow checker crap
+        let keys: Vec<Ent> = world.players.ids().collect();
+        for player_id in keys {
+            Player::update(world, player_id);
         }
     }
 }

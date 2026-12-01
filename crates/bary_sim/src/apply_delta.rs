@@ -235,5 +235,9 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
             Player::disconnect(world, id)?;
             Ok(())
         }
+        WorldDelta::TogglePlayerPilotingState(id) => {
+            Player::toggle_pilot_state(world, id)?;
+            Ok(())
+        }
     }
 }

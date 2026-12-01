@@ -2,6 +2,7 @@ use crate::{
     entity::Ent,
     result::{BaryError, BaryResult},
 };
+use chrono::format::Item;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -78,6 +79,10 @@ impl<E> Components<E> {
 
     pub fn clear(&mut self) {
         self.values.clear();
+    }
+
+    pub fn ids(&self) -> impl Iterator<Item = Ent> {
+        self.values.keys().map(|id| *id)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&Ent, &E)> {
