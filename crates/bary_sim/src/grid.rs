@@ -104,7 +104,7 @@ impl VehicleGrid {
     }
 
     pub fn angular_acceleration(&self) -> f64 {
-        let moment_of_inertia = self.parts_mass.to_kg_f64() * 100.0;
+        let moment_of_inertia = self.parts_mass.to_kg_f64() * 10.0;
         self.body_frame_forces.rotation / moment_of_inertia
     }
 

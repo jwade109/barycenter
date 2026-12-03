@@ -1,7 +1,6 @@
 use bary_core::prelude::*;
-use bary_input::{InputHandler, InputState};
+use bary_input::InputHandler;
 use bary_ipc::*;
-use bary_orbital::VehicleControl;
 use bary_raylib::*;
 use bary_server::*;
 use bary_sim::*;
@@ -10,7 +9,7 @@ use bary_ui::*;
 use clap::Parser;
 use log::*;
 use raylib::prelude::*;
-use rdev::{Button, Key};
+use rdev::Key::ShiftLeft;
 use std::{path::PathBuf, time::Duration};
 
 mod backend;
@@ -28,46 +27,6 @@ pub struct GameApp {
     terminal: Terminal<TermCmd>,
     ui_state: UiInteractionState,
     should_exit: bool,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct PilotingKeybinds {
-    left: Key,
-    right: Key,
-    forward: Key,
-    backward: Key,
-    mode: Button,
-}
-
-fn keyboard_control_law(input: &InputState, keybinds: PilotingKeybinds) -> VehicleControl {
-    let mut ctrl = VehicleControl::NULLOPT;
-
-    let docking_mode = input.is_key_pressed(keybinds.mode);
-
-    if docking_mode {
-        ctrl.plus_x.throttle = input.is_key_pressed(keybinds.forward) as u8 as f32;
-        ctrl.plus_y.throttle = input.is_key_pressed(keybinds.right) as u8 as f32;
-        ctrl.neg_x.throttle = input.is_key_pressed(keybinds.backward) as u8 as f32;
-        ctrl.neg_y.throttle = input.is_key_pressed(keybinds.left) as u8 as f32;
-    } else {
-        ctrl.plus_x.throttle = input.is_key_pressed(keybinds.forward) as u8 as f32;
-        ctrl.neg_x.throttle = input.is_key_pressed(keybinds.backward) as u8 as f32;
-
-        ctrl.attitude = if input.is_key_pressed(keybinds.left) {
-            10.0
-        } else if input.is_key_pressed(keybinds.right) {
-            -10.0
-        } else {
-            0.0
-        };
-    }
-
-    ctrl.plus_x.use_rcs = docking_mode;
-    ctrl.plus_y.use_rcs = docking_mode;
-    ctrl.neg_x.use_rcs = docking_mode;
-    ctrl.neg_y.use_rcs = docking_mode;
-
-    ctrl
 }
 
 fn make_terminal() -> Terminal<TermCmd> {
@@ -640,51 +599,10 @@ fn draw_animations(d: &mut RaylibDrawHandle, animations: &Components<AppearingTe
 }
 
 fn draw(d: &mut RaylibDrawHandle, app: &mut GameApp, ui: Tree<UiMessage>) {
-    d.clear_background(Color::BLACK);
-
-    // if let Some(blob) = &app.frontend.assets.blob {
-    //     d.draw_texture_ex(
-    //         blob,
-    //         Vector2::new(100.0, 100.0),
-    //         0.0,
-    //         0.5,
-    //         Color::WHITE.alpha(0.3),
-    //     );
-    // }
-
     if app.frontend.scene_graph.should_draw_world() {
         draw_world(app.backend.world(), &mut app.frontend, d);
     }
-
-    draw_ui(d, &app.ui_state, &ui, &app.frontend.assets);
-
-    draw_animations(d, &app.frontend.animations);
-
-    draw_mouse_screen_position(d, app.frontend.mouse_screen_position);
-
-    draw_terminal(
-        d,
-        &app.terminal,
-        &app.frontend.assets,
-        Color::BLACK.alpha(0.8),
-    );
 }
-
-// fn apply_bloom(raylib: &mut Raylib, client: &mut FrontEnd) -> RenderTexture2D {
-//     raylib.draw_to_texture(&mut framebuffer, |mut d| {
-//         d.draw_shader_mode(&mut client.assets.bloom_shader, |mut d| {
-//             d.draw_rectangle(
-//                 0,
-//                 0,
-//                 d.get_render_width(),
-//                 d.get_render_height(),
-//                 Color::WHITE,
-//             );
-//         });
-//     });
-
-//     framebuffer
-// }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
@@ -719,7 +637,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             app.on_ui_event(c);
         }
 
-        let mut framebuffer = raylib
+        let mut world_framebuffer = raylib
             .handle
             .load_render_texture(
                 &raylib.thread,
@@ -730,7 +648,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         raylib
             .handle
-            .draw_texture_mode(&raylib.thread, &mut framebuffer, |mut d| {
+            .draw_texture_mode(&raylib.thread, &mut world_framebuffer, |mut d| {
                 d.draw(&raylib.thread, |mut d| {
                     draw(&mut d, &mut app, ui.clone());
                 })
@@ -739,7 +657,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         raylib.draw(|mut d| {
             d.clear_background(Color::BLACK);
             let mut s = d.begin_shader_mode(&mut app.frontend.assets.bloom_shader);
-            s.draw_texture(&framebuffer, 0, 0, Color::WHITE);
+            s.draw_texture(&world_framebuffer, 0, 0, Color::WHITE);
+            drop(s);
+
+            draw_ui(&mut d, &app.ui_state, &ui, &app.frontend.assets);
+
+            draw_animations(&mut d, &app.frontend.animations);
+
+            draw_mouse_screen_position(&mut d, app.frontend.mouse_screen_position);
+
+            draw_terminal(
+                &mut d,
+                &app.terminal,
+                &app.frontend.assets,
+                Color::BLACK.alpha(0.8),
+            );
+
+            if app.frontend.alt_mode {
+                draw_test_circles(&mut d, &mut app.frontend.assets);
+            }
         });
 
         sounds.play_sounds(std::mem::take(&mut app.frontend.sounds));

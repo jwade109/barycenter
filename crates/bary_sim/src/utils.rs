@@ -308,10 +308,7 @@ pub fn insert_part(
         let cpu = Computer::new(proto_id);
         world.computers.spawn(part_id, cpu);
         grid.computers.insert(part_id);
-    }
-    if let Some(data) = &proto.thruster_data
-        && data.is_rcs
-    {
+
         let light_idx = world.lights.len();
         let light = Light::new(light_idx as u32);
         world.lights.spawn(part_id, light);

@@ -409,8 +409,6 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
     draw_selection_info(&mut c, &world.grids, client);
 
-    draw_lights(&mut c, world, client);
-
     draw_trackers(&mut c, &world.tracking, client.alt_mode);
 
     if let SceneGraph::Editor(e) = &client.scene_graph {
@@ -475,6 +473,8 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
     draw_chat(d, &client.chat, client.screen_dims, &client.assets);
 
     draw_thruster_plumes_shader(d, world, client, &camera);
+
+    draw_lights_with_shaders(d, world, client, &camera);
 
     // draw_imgui(d, gui, assets);
 
@@ -1679,8 +1679,8 @@ fn draw_thruster_plumes_shader(
         let grid = world.grids.get(part.grid_id).unwrap();
         let mut iso = grid.origin() * part.region.center_isometry();
 
-        let screen_width = DVec2::new(d.get_screen_width() as f64, d.get_screen_height() as f64);
-        iso.translation = camera.world_to_screen(iso.translation, screen_width);
+        let screen_size = DVec2::new(d.get_screen_width() as f64, d.get_screen_height() as f64);
+        iso.translation = camera.world_to_screen(iso.translation, screen_size);
         iso.rotation += PI_64 - camera.isometry.rotation;
 
         draw_thruster_shader(d, client, iso, camera.zoom, world.ticks)
@@ -1729,8 +1729,15 @@ fn draw_thruster_shader(
     );
 }
 
-fn draw_lights(d: &mut RaylibDrawHandle, world: &World, client: &FrontEnd) {
+fn draw_lights_with_shaders(
+    d: &mut RaylibDrawHandle,
+    world: &World,
+    client: &mut FrontEnd,
+    camera: &Camera,
+) {
     let camera = some_or_return!(client.scene_graph.camera(world));
+
+    let screen_size = DVec2::new(d.get_render_width() as f64, d.get_render_height() as f64);
 
     if camera.zoom < 2.0 {
         return;
@@ -1759,15 +1766,28 @@ fn draw_lights(d: &mut RaylibDrawHandle, world: &World, client: &FrontEnd) {
                 continue;
             };
 
-            let rate = 3;
-
-            if !light.is_on(world.ticks as u32 * rate) {
+            if !light.is_on(world.ticks as u32) {
                 continue;
             }
 
             let light_isometry = origin * part.region.center_isometry();
-            fill_rectangle(d, light_isometry, Vec2::splat(0.1), Color::ORANGE);
-            draw_light_source(d, light_isometry.translation, 0.1, Color::YELLOW);
+
+            let mut pos = camera
+                .world_to_screen(light_isometry.tr(), screen_size)
+                .as_vec2();
+
+            pos.y = screen_size.y as f32 - pos.y;
+
+            let light_color = Color::YELLOW.lerp(Color::WHITE, 0.4);
+
+            draw_circle_shader(
+                d,
+                &mut client.assets.circle_shader,
+                pos,
+                Vec2::splat(1.5) * camera.zoom,
+                light_color.alpha(0.9),
+                Color::WHITE.alpha(0.0),
+            );
         }
     }
 }
@@ -2003,6 +2023,76 @@ fn severity_to_color(s: LogLevel) -> Color {
         LogLevel::Terminal => Color::ORANGE,
         LogLevel::Command => Color::WHITE,
     }
+}
+
+fn color_to_gpu(color: Color) -> [f32; 4] {
+    [
+        color.r as f32,
+        color.g as f32,
+        color.b as f32,
+        color.a as f32,
+    ]
+}
+
+fn draw_circle_shader(
+    d: &mut RaylibDrawHandle,
+    shader: &mut Shader,
+    pos: Vec2,
+    dims: Vec2,
+    inner_color: Color,
+    outer_color: impl Into<Option<Color>>,
+) {
+    let res = [d.get_render_width() as f32, d.get_render_height() as f32];
+    set_shader_value(shader, "_resolution", res);
+    set_shader_value(shader, "_circle_center", [pos.x as f32, pos.y as f32]);
+    set_shader_value(shader, "_circle_dims", [dims.x as f32, dims.y as f32]);
+    set_shader_value(shader, "_circle_inner_color", color_to_gpu(inner_color));
+    let outer_color = outer_color.into().unwrap_or(inner_color);
+    set_shader_value(shader, "_circle_outer_color", color_to_gpu(outer_color));
+    let x = pos.x - dims.x / 2.0;
+    let y = pos.y - dims.y / 2.0;
+    let mut s = d.begin_shader_mode(shader);
+    s.draw_rectangle(
+        x as i32,
+        y as i32,
+        dims.x as i32,
+        dims.y as i32,
+        Color::WHITE,
+    );
+}
+
+pub fn draw_test_circles(d: &mut RaylibDrawHandle, assets: &mut Assets) {
+    let shader = &mut assets.circle_shader;
+
+    for i in 1..6 {
+        let x = i as f32 * 100.0;
+        draw_circle_shader(
+            d,
+            shader,
+            Vec2::splat(x),
+            Vec2::splat(100.0),
+            Color::RED.alpha(0.4),
+            None,
+        );
+    }
+
+    draw_circle_shader(
+        d,
+        shader,
+        Vec2::new(350.0, 200.0),
+        Vec2::new(150.0, 100.0),
+        Color::GREEN.alpha(0.6),
+        None,
+    );
+
+    draw_circle_shader(
+        d,
+        shader,
+        Vec2::new(600.0, 250.0),
+        Vec2::new(300.0, 300.0),
+        Color::GREEN.alpha(0.6),
+        None,
+    );
 }
 
 pub fn draw_terminal<T: std::fmt::Debug>(

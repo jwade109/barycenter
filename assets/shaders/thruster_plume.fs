@@ -42,12 +42,12 @@ void main() {
     coord.x /= 0.002 * _scale;
     coord.y /= 0.02 * _scale;
 
-    float len = 180;
+    float len = 400;
     float r_start = 50;
 
     float field = 0.0;
     float r_slope = -1.5;
-    float light_radius = 130;
+    float light_radius = 150;
 
     float rand = sin(coord.y / 10 + _current_time * 100);
 
@@ -61,7 +61,7 @@ void main() {
 
     gl_FragColor = vec4(0, 0, 0, 0);
     gl_FragColor = vec4(vec3(val * (rand * 0.03 + 1.0)), 1);
-    gl_FragColor.a = smoothstep(0, 100, field) * 0.2;
+    gl_FragColor.a = smoothstep(0, 100, field) * 0.45;
     gl_FragColor.a *= smoothstep(0, len, len - coord.y);
 
     float light_sdf = sdf_circle(vec2(0), 0, unscaled);

@@ -16,6 +16,7 @@ pub struct Assets {
 
     pub thruster_shader: Shader,
     pub bloom_shader: Shader,
+    pub circle_shader: Shader,
 
     pub part_textures: BTreeMap<String, Texture2D>,
     pub __animation: MaybeTexture,
@@ -24,6 +25,10 @@ pub struct Assets {
     pub blob: MaybeTexture,
     pub ship_names: Vec<String>,
     pub keybinds: GlobalKeybinds,
+}
+
+fn load_fragment_shader(raylib: &mut Raylib, path: &str) -> Shader {
+    raylib.handle.load_shader(&raylib.thread, None, Some(path))
 }
 
 impl Assets {
@@ -49,16 +54,9 @@ impl Assets {
             }
         }
 
-        let thruster_shader = raylib.handle.load_shader(
-            &raylib.thread,
-            None,
-            Some("assets/shaders/thruster_plume.fs"),
-        );
-
-        let bloom_shader =
-            raylib
-                .handle
-                .load_shader(&raylib.thread, None, Some("assets/shaders/bloom.fs"));
+        let thruster_shader = load_fragment_shader(raylib, "assets/shaders/thruster_plume.fs");
+        let bloom_shader = load_fragment_shader(raylib, "assets/shaders/bloom.fs");
+        let circle_shader = load_fragment_shader(raylib, "assets/shaders/circle.fs");
 
         let terrain_spritesheet = raylib
             .handle
@@ -81,6 +79,7 @@ impl Assets {
             consolas,
             thruster_shader,
             bloom_shader,
+            circle_shader,
             part_textures,
             __animation: None,
             terrain_spritesheet,
