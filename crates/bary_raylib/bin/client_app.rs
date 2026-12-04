@@ -209,6 +209,15 @@ impl GameApp {
             let delta = WorldDelta::TogglePlayerPilotingState(id);
             self.backend.request_delta(delta);
         }
+
+        if let Some(id) = self.backend.allocated_player_id()
+            && self
+                .frontend
+                .is_satisfied("player_controller::toggle_attached_state")
+        {
+            let delta = WorldDelta::TogglePlayerAttachedState(id);
+            self.backend.request_delta(delta);
+        }
     }
 
     pub fn on_rcv_backend_event(&mut self, event: BackendEvent) {
@@ -660,6 +669,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             s.draw_texture(&world_framebuffer, 0, 0, Color::WHITE);
             drop(s);
 
+            draw_selected_grid_info(&mut d, &app.frontend, &app.backend.world());
+
             draw_ui(&mut d, &app.ui_state, &ui, &app.frontend.assets);
 
             draw_animations(&mut d, &app.frontend.animations);
@@ -710,6 +721,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         if app.frontend.is_satisfied("global::reload_shaders") {
             app.frontend.hot_reload_assets(&mut raylib);
+        }
+
+        if app
+            .frontend
+            .is_satisfied("freecamera::enter_vehicle_editor")
+        {
+            app.frontend.try_enter_vehicle_editor();
         }
     }
 

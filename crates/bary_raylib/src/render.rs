@@ -460,13 +460,11 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
     draw_parts_under_players(&mut c, world);
 
-    draw_players(&mut c, &world.players, client.alt_mode);
+    draw_players(&mut c, world, client.alt_mode);
 
     drop(c);
 
     draw_grid_far_indicators(&world.grids, d, client, &raylib_camera, &client.assets);
-
-    draw_selected_grid_info(d, client, world, client.screen_dims, &client.assets);
 
     draw_editor_rename_field(d, client);
 
@@ -514,28 +512,33 @@ fn draw_parts_under_players(d: &mut RaylibDrawHandle, world: &World) {
     }
 }
 
-fn draw_players(d: &mut RaylibDrawHandle, players: &Components<Player>, alt_mode: bool) {
-    for (id, player) in players.iter() {
-        let PlayerPosition::Free { pos, vel } = &player.pos else {
+fn get_player_pos(player: &Player, grids: &Components<VehicleGrid>) -> Option<Isometry2d> {
+    match player.pos {
+        PlayerPosition::Free { pos, vel } => Some(pos),
+        PlayerPosition::Piloting(_) => None,
+        PlayerPosition::Attached(grid_id, offset) => {
+            let grid = grids.get(grid_id)?;
+            Some(grid.origin() * offset)
+        }
+    }
+}
+
+fn draw_players(d: &mut RaylibDrawHandle, world: &World, alt_mode: bool) {
+    for (id, player) in world.players.iter() {
+        let Some(iso) = get_player_pos(player, &world.grids) else {
             continue;
         };
 
         if player.is_connected {
-            fill_circle(d, pos.tr(), 0.2, Color::GRAY);
-            draw_isometry_axes(d, *pos, "", DVec2::splat(0.6));
+            fill_circle(d, iso.tr(), 0.2, Color::GRAY);
+            draw_isometry_axes(d, iso, "", DVec2::splat(0.6));
         } else {
-            draw_circle(d, pos.tr(), 0.2, Color::TEAL);
-            draw_circle(d, pos.tr(), 0.5, Color::BLUE);
+            draw_circle(d, iso.tr(), 0.2, Color::TEAL);
+            draw_circle(d, iso.tr(), 0.5, Color::BLUE);
         }
         if alt_mode {
-            let text = format!(
-                "{} {} {} {:?}",
-                id,
-                player.username,
-                velocity_str_v(vel.tr()),
-                player.controls
-            );
-            draw_text(d, *pos, &text, 0.2);
+            let text = format!("{} {} {:?}", id, player.username, player.controls);
+            draw_text(d, iso, &text, 0.2);
         }
     }
 }
@@ -830,27 +833,38 @@ fn get_orbital_parent_name(world: &World, parent: Ent) -> Option<&str> {
     Some(&planet.name)
 }
 
-fn draw_selected_grid_info(
-    d: &mut RaylibDrawHandle,
-    client: &FrontEnd,
-    world: &World,
-    screen_dims: Vec2,
-    assets: &Assets,
-) {
-    let grid_id = some_or_return!(client.focused_grid_id());
+fn get_piloted_ship(fr: &FrontEnd, world: &World) -> Option<Ent> {
+    let SceneGraph::LockedToPlayer(state) = &fr.scene_graph else {
+        return None;
+    };
+
+    let Some(player) = world.players.get(state.player_id) else {
+        return None;
+    };
+
+    if let PlayerPosition::Piloting(id) = &player.pos {
+        Some(*id)
+    } else {
+        None
+    }
+}
+
+pub fn draw_selected_grid_info(d: &mut RaylibDrawHandle, client: &FrontEnd, world: &World) {
+    let grid_id = some_or_return!(get_piloted_ship(client, world));
     let grid = ok_or_return!(world.grids.try_get(grid_id));
 
-    let font_size = 26.0;
+    let font_size = 18.0;
 
     let parts_label = format!("{} parts - {}", grid.parts.len(), grid.parts_mass);
-    let title_label = if let Some(bp) = &grid.blueprint {
-        format!("{}-{} / \"{}\"", bp.0.to_uppercase(), bp.1, grid.name)
-    } else {
-        format!("\"{}\"", grid.name)
-    };
-    let pos_label = format!("{:0.2} m", grid.particle_location.translation);
-    let vel_label = format!("{:0.2} m/s", grid.velocity.translation);
-    let acc_label = format!("{:0.2} m/s^2", grid.linear_acceleration());
+    let blueprint_label = grid
+        .blueprint
+        .as_ref()
+        .map(|bp| format!("{}-{}", bp.0.to_uppercase(), bp.1));
+
+    let p = grid.particle_location.translation;
+    let v = grid.velocity.translation;
+    let r = grid.velocity.rotation;
+    let a = grid.linear_acceleration();
 
     let orbital_label = grid
         .orbital_parent
@@ -858,31 +872,37 @@ fn draw_selected_grid_info(
         .map(|s| format!("Orbiting {s}"))
         .unwrap_or_default();
 
-    let username_label = grid
-        .controlled_by
-        .as_ref()
-        .map(|s| format!("Controlled by {s}"))
-        .unwrap_or_default();
-
     let rpm_label = format!("{:0.1} deg/s", grid.velocity.rotation * 2.0 * PI_64);
 
-    let hx = screen_dims.x / 2.0;
+    let hx = 200.0;
+    let tons = grid.parts_mass.to_kg_f64() / 1000.0;
 
-    let labels = [
-        (title_label, hx, 50.0),
-        (parts_label, hx, 80.0),
-        (orbital_label, hx, 110.0),
-        (username_label, hx, 140.0),
-        (pos_label, hx, screen_dims.y - 50.0),
-        (vel_label, hx + 300.0, screen_dims.y - 50.0),
-        (acc_label, hx - 300.0, screen_dims.y - 50.0),
-        (rpm_label, hx, screen_dims.y - 80.0),
+    let mut labels = vec![
+        Some(format!("NAME      {}", grid.name)),
+        blueprint_label.map(|s| format!("MODEL     {}", s)),
+        Some(format!("PARTS     {}", grid.parts.len())),
+        Some(format!("PARTS     {:.1} TONS", tons,)),
+        Some(format!("ORBIT     {orbital_label}")),
+        Some(String::new()),
+        Some(format!("      {:>9}{:>9}{:>9}", "X", "Y", "Z")),
+        Some(format!("POS   {:>9.1}{:>9.1}{:>9}", p.x, p.y, "--")),
+        Some(format!("VEL   {:>9.1}{:>9.1}{:>9}", v.x, v.y, "--")),
+        Some(format!("ACC   {:>9.1}{:>9.1}{:>9}", a.x, a.y, "--")),
+        Some(format!("ROT   {:>9.1}", r)),
+        Some(String::new()),
+        Some("Press E to enter Ship Editor".into()),
+        Some("Press V to toggle map view".into()),
     ];
 
-    let font = assets.ui_font();
-    for (label, x, y) in labels {
-        let pos = Vector2::new(x, y);
-        draw_text_centered(d, font.as_ref(), &label, pos, font_size, Color::WHITE);
+    let font = client.assets.ui_font();
+    let mut y = 400.0;
+    for label in labels {
+        let Some(label) = label else {
+            continue;
+        };
+        let pos = Vector2::new(500.0, y);
+        d.draw_text_ex(font.as_ref(), &label, pos, font_size, 0.0, Color::GRAY);
+        y += font_size * 1.3;
     }
 }
 

@@ -113,6 +113,11 @@ freecamera::toggle_vehicle_zoom:
   secondary: []
   trigger: OnClick
 
+freecamera::enter_vehicle_editor:
+  primary: KeyE
+  secondary: [ControlLeft]
+  trigger: OnClick
+
 player_controller::left:
   primary: KeyA
   secondary: []
@@ -150,5 +155,10 @@ player_controller::relative_braking:
 
 player_controller::toggle_piloting_state:
   primary: Return
+  secondary: []
+  trigger: OnClick
+
+player_controller::toggle_attached_state:
+  primary: RightBracket
   secondary: []
   trigger: OnClick

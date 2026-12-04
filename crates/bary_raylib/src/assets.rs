@@ -13,6 +13,7 @@ pub struct Assets {
     lato_regular: Option<Rc<Font>>,
     fira_code: Option<Rc<Font>>,
     consolas: Option<Rc<Font>>,
+    depature_mono: Option<Rc<Font>>,
 
     pub thruster_shader: Shader,
     pub bloom_shader: Shader,
@@ -38,6 +39,7 @@ impl Assets {
         let lato_regular = load_font(raylib, "assets/fonts/Lato-Regular.ttf");
         let fira_code = load_font(raylib, "assets/fonts/FiraCode-Bold.ttf");
         let consolas = load_font(raylib, "assets/fonts/Consolas-Regular.ttf");
+        let depature_mono = load_font(raylib, "assets/fonts/DepartureMono-Regular.otf");
 
         let ship_names = load_names_from_file("assets/ship_names.txt").unwrap_or(vec![]);
 
@@ -77,6 +79,7 @@ impl Assets {
             lato_regular,
             fira_code,
             consolas,
+            depature_mono,
             thruster_shader,
             bloom_shader,
             circle_shader,
@@ -98,8 +101,12 @@ impl Assets {
 fn load_font(raylib: &mut Raylib, filename: &str) -> Option<Rc<Font>> {
     let font = raylib
         .handle
-        .load_font_ex(&raylib.thread, filename, 32, None)
+        .load_font_ex(&raylib.thread, filename, 64, None)
         .ok()?;
+
+    font.texture()
+        .set_texture_filter(&raylib.thread, TextureFilter::TEXTURE_FILTER_BILINEAR);
+
     Some(Rc::new(font))
 }
 

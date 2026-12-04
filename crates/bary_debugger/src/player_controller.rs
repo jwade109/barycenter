@@ -93,6 +93,9 @@ impl PlayerController {
                 PlayerPosition::Piloting(id) => {
                     format!("Piloting {id}")
                 }
+                PlayerPosition::Attached(id, offset) => {
+                    format!("Attached to {id} (offset {:0.1}", offset.tr())
+                }
             };
 
             let label = format!("{} {} {}", id, player.username, pos,);

@@ -1,5 +1,5 @@
 use crate::{
-    AppearingText, Assets, KeybindsSet, LockedState, Raylib, SceneGraph, SoundEffects,
+    AppearingText, Assets, EditorState, KeybindsSet, LockedState, Raylib, SceneGraph, SoundEffects,
     load_keybinds,
 };
 use bary_core::prelude::*;
@@ -202,6 +202,16 @@ impl FrontEnd {
         } else {
             self.spawn_animation("Cannot lock camera", true);
         }
+    }
+
+    pub fn try_enter_vehicle_editor(&mut self) {
+        let Some(id) = self.focused_grid_id() else {
+            self.spawn_animation("Failed to edit: no grid selected", true);
+            return;
+        };
+
+        let state = EditorState::new(id, Vec2::ZERO);
+        self.scene_graph = SceneGraph::Editor(state);
     }
 
     pub fn leave_editor(&mut self) -> bool {

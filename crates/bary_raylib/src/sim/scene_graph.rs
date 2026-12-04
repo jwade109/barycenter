@@ -9,7 +9,6 @@ pub enum Scene {
     ListSaves,
     Kicked,
     Settings,
-    Pilot(Ent),
     Editor(Ent),
     Free,
 }
@@ -71,6 +70,11 @@ impl LockedState {
                 iso.rotation -= PI_64 / 2.0;
                 iso
             }
+            PlayerPosition::Attached(id, offset) => {
+                let grid = world.grids.get(*id)?;
+                let iso = grid.origin() * *offset;
+                iso
+            }
         };
 
         Some(Camera::new(iso, self.zoom))
@@ -108,7 +112,6 @@ impl SceneGraph {
             (Self::Editor(state), Scene::Free) => {
                 Self::Free(FreeFlying::new(state.camera, Some(state.vehicle)))
             }
-            (_, Scene::Pilot(id)) => Self::LockedToPlayer(LockedState::new(id)),
             (SceneGraph::LockedToPlayer(_pilot), Scene::Free) => {
                 Self::Free(FreeFlying::new(Camera::default(), None))
             }
