@@ -7,7 +7,6 @@ use log::*;
 pub struct SinglePlayerBackend {
     world: World,
     sim_speed: u32,
-    #[allow(unused)]
     allocated_player_id: Option<Ent>,
     events: Vec<BackendEvent>,
     step_timer: WallTimer,
@@ -53,6 +52,16 @@ impl Backend for SinglePlayerBackend {
 
     fn set_sim_speed(&mut self, speed: u32) {
         self.sim_speed = speed;
+    }
+
+    fn decrease_sim_speed(&mut self) {
+        if self.sim_speed > 0 {
+            self.sim_speed -= 1;
+        }
+    }
+
+    fn increase_sim_speed(&mut self) {
+        self.sim_speed += 1;
     }
 
     fn request_world_download(&mut self) {}

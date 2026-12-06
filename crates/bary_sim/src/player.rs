@@ -5,8 +5,7 @@ use log::trace;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Instruction, NOMINAL_DT, Planet, VehicleGrid, World, get_primary_cpu_id,
-    set_cpu_instruction,
+    Instruction, NOMINAL_DT, Planet, VehicleGrid, World, get_primary_cpu_id, set_cpu_instruction,
 };
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
@@ -18,6 +17,22 @@ pub enum PlayerPosition {
     /// attached to a grid, walking on the outside
     /// TODO snap player positions to a grid?
     Attached(Ent, Isometry2d),
+}
+
+impl std::fmt::Display for PlayerPosition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PlayerPosition::Attached(id, ..) => {
+                write!(f, "Attached to grid {id}")
+            }
+            PlayerPosition::Free { pos, .. } => {
+                write!(f, "Flying at {}", distance_str_v(pos.tr()))
+            }
+            PlayerPosition::Piloting(id) => {
+                write!(f, "Piloting grid {id}")
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -232,6 +247,20 @@ impl Player {
         best
     }
 
+    fn try_attach_to_nearby_grid(
+        &mut self,
+        grids: &Components<VehicleGrid>,
+        pos: Isometry2d,
+    ) -> BaryResult<Ent> {
+        let best = Self::get_nearest_grid_within(grids, pos.tr(), Some(200.0));
+        if let Some((best_id, _)) = best {
+            self.pos = PlayerPosition::Piloting(best_id);
+            Ok(best_id)
+        } else {
+            Err(BaryError::Generic("Failed to enter".into()))
+        }
+    }
+
     /// Attempts to pilot the nearby grid.
     /// Fails if the player is not near a grid,
     /// or if the grid is already being piloted by another player.
@@ -241,15 +270,7 @@ impl Player {
         let player = world.players.try_get_mut(player_id)?;
 
         match player.pos {
-            PlayerPosition::Free { pos, .. } => {
-                let best = Self::get_nearest_grid_within(&world.grids, pos.tr(), Some(200.0));
-                if let Some((best_id, _)) = best {
-                    player.pos = PlayerPosition::Piloting(best_id);
-                    Ok(best_id)
-                } else {
-                    Err(BaryError::Generic("Failed to enter".into()))
-                }
-            }
+            PlayerPosition::Free { pos, .. } => player.try_attach_to_nearby_grid(&world.grids, pos),
             PlayerPosition::Piloting(id) => {
                 player.pos = PlayerPosition::Attached(id, Isometry2d::ZERO);
                 Ok(id)

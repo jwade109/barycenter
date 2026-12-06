@@ -58,26 +58,6 @@ freecamera::go_right:
   secondary: []
   trigger: IsPressed
 
-piloting::go_forward:
-  primary: KeyW
-  secondary: []
-  trigger: IsPressed
-
-piloting::go_backward:
-  primary: KeyS
-  secondary: []
-  trigger: IsPressed
-
-piloting::go_left:
-  primary: KeyA
-  secondary: []
-  trigger: IsPressed
-
-piloting::go_right:
-  primary: KeyD
-  secondary: []
-  trigger: IsPressed
-
 freecamera::rotate_cam_ccw:
   primary: KeyQ
   secondary: []
@@ -158,7 +138,12 @@ player_controller::toggle_piloting_state:
   secondary: []
   trigger: OnClick
 
-player_controller::toggle_attached_state:
-  primary: RightBracket
+player_controller::sim_faster:
+  primary: Dot
+  secondary: []
+  trigger: OnClick
+
+player_controller::sim_slower:
+  primary: Comma
   secondary: []
   trigger: OnClick

@@ -1,0 +1,27 @@
+# This is a very small toy example with two gravitational bodies and a number
+# of ships of various classes.
+
+- !LoadBlueprint ["pollux", 0]
+- !LoadBlueprint ["bellerophon", 0]
+
+- !SpawnPlanet
+    name: Asteroid
+    pos:
+      translation: [0, 0]
+      rotation: 0
+    vel:
+      translation: [0, 0]
+      rotation: 0
+    radius: 100
+    mass: 30000000000000
+
+- !SpawnPlayer
+    username: "kim_mcbudget"
+    pos: { translation: [200, 0], rotation: 0.3 }
+    vel: { translation: [0, 3], rotation: 0.3 }
+
+- !SpawnShip [["pollux", 0], "Bob", { translation: [220.0, 90.0], rotation: 2.0 }]
+- !SetVelocity { translation: [-1.0, 3.0], rotation: 0 }
+
+- !SpawnShip [["bellerophon", 0], "Gerri", { translation: [500.0, 500.0], rotation: 0.3 }]
+- !SetVelocity { translation: [-1.5, 1.2], rotation: 0.02 }

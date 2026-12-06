@@ -88,7 +88,7 @@ pub fn debug_lines(
         ui.sep();
 
         for player in world.players.values() {
-            ui.text(format!("  {} {:0.1?}", player.username, player.pos));
+            ui.text(format!("  {} {}", player.username, player.pos));
         }
 
         ui.text("");

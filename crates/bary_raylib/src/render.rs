@@ -2207,7 +2207,7 @@ fn bary_to_raylib(c: BColor) -> Color {
 fn node_color<T: bary_ui::UiMsg>(node: &bary_ui::Node<T>) -> Color {
     match node.kind() {
         NodeType::Text(_) => Color::TEAL.alpha(0.3),
-        NodeType::Button(_, _) => Color::ORANGE,
+        NodeType::Button(_, _) => Color::BLACK,
         NodeType::Image(_) => Color::YELLOW,
         NodeType::Spacer => bary_to_raylib(BColor::gray(50)),
         NodeType::Row(_) => bary_to_raylib(BColor::gray(20)).alpha(0.95),
@@ -2260,19 +2260,18 @@ fn draw_node(
     match node.kind() {
         NodeType::Button(text, _msg) => {
             let (color, scale) = if is_clicked {
-                (color.lerp(Color::BLACK, 0.2), 0.92)
+                (color.lerp(Color::BLACK, 0.2), 0.98)
             } else if is_hovered {
-                (color.lerp(Color::WHITE, 0.3), 1.06)
+                (color.lerp(Color::WHITE, 0.3), 1.02)
             } else {
                 (color, 1.0)
             };
             let aabb = aabb.scale_about_center(scale);
             draw_ui_aabb(d, aabb, color.lerp(Color::BLACK, 0.2).alpha(0.4), true);
-            // draw_ui_aabb(d, aabb, color, false);
-
             let p = glam_to_raylib(aabb.center);
             let font_size = UI_FONT_SIZE as f32 * scale;
             draw_text_centered(d, font, text, p, font_size, Color::WHITE);
+            draw_ui_aabb(d, aabb, Color::WHITE.alpha(0.5), false);
         }
         NodeType::Text(text) => {
             let c = node.color();
@@ -2320,7 +2319,7 @@ fn draw_node(
             draw_ui_aabb(d, bar_aabb, color, true);
         }
         _ => {
-            draw_ui_aabb(d, aabb, color, true);
+            // draw_ui_aabb(d, aabb, color, true);
         }
     };
 }

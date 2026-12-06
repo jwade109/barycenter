@@ -22,64 +22,92 @@
  *
  ********************************************************************************************/
 
-use std::time::{Duration, Instant};
-
+use clap::Parser;
 use raylib::core::shaders::RaylibShader;
 use raylib::prelude::*;
+use std::time::{Instant, SystemTime};
+
+pub struct ReloadableShader {
+    path: String,
+    shader: Shader,
+    last_modified: SystemTime,
+}
+
+impl ReloadableShader {
+    pub fn new(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        path: impl Into<String>,
+    ) -> std::io::Result<Self> {
+        let path = path.into();
+        let data = std::fs::metadata(&path)?;
+        let last_modified = data.modified()?;
+        let shader = rl.load_shader(thread, None, Some(&path));
+        Ok(Self {
+            path,
+            shader,
+            last_modified,
+        })
+    }
+
+    pub fn update(&mut self, rl: &mut RaylibHandle, thread: &RaylibThread) -> std::io::Result<()> {
+        let data = std::fs::metadata(&self.path)?;
+        let last_modified = data.modified()?;
+        if self.last_modified != last_modified {
+            let shader = rl.load_shader(thread, None, Some(&self.path));
+            self.last_modified = last_modified;
+            if shader.is_shader_valid() {
+                println!("Loaded new shader {}", self.path);
+                self.shader = shader;
+            }
+        }
+        Ok(())
+    }
+}
 
 fn set_shader_value<T: ShaderV>(shader: &mut Shader, name: &str, value: T) {
     let loc = shader.get_shader_location(name);
     shader.set_shader_value(loc, value);
 }
 
-fn main() {
+#[derive(Parser)]
+struct Args {
+    shader_path: String,
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args = Args::parse();
+
     let (mut rl, thread) = raylib::init()
         .title("raylib [shaders] example - texture waves")
         .resizable()
         .build();
 
     let texture_path = "assets/space.png";
-    let shader_path = "assets/shaders/thruster_plume.fs";
 
     // Load texture texture to apply shaders
     let texture = rl.load_texture(&thread, texture_path).unwrap();
 
-    // Load shader and setup location points and values
-    let mut shader = rl.load_shader(&thread, None, Some(shader_path));
-
-    if !shader.is_shader_valid() {
-        println!("Invalid shader!");
-        return;
-    }
+    let mut shader = ReloadableShader::new(&mut rl, &thread, args.shader_path)?;
 
     let mut seconds = 0.0f32;
 
     rl.set_target_fps(60); // Set our game to run at 60 frames-per-second
 
-    let mut last_loaded = Instant::now();
-
     // Main game loop
     while !rl.window_should_close() {
-        let now = Instant::now();
-        let should_reload = now - last_loaded > Duration::from_millis(100);
-        if should_reload {
-            last_loaded = now;
-            println!("Trying to reload shader");
-            let new_shader = rl.load_shader(&thread, None, Some(shader_path));
-            if new_shader.is_shader_valid() {
-                println!("Shader is valid");
-                shader = new_shader;
-            } else {
-                println!("Shader error!");
-            }
-        }
+        shader.update(&mut rl, &thread)?;
 
         seconds += rl.get_frame_time();
 
         let screen_size = [rl.get_screen_width() as f32, rl.get_screen_height() as f32];
 
-        set_shader_value(&mut shader, "_current_time", seconds);
-        set_shader_value(&mut shader, "_resolution", screen_size);
+        let mp = rl.get_mouse_position();
+        let mp: [f32; 2] = [mp.x, screen_size[1] - mp.y];
+
+        set_shader_value(&mut shader.shader, "_current_time", seconds);
+        set_shader_value(&mut shader.shader, "_resolution", screen_size);
+        set_shader_value(&mut shader.shader, "_mouse_pos", mp);
 
         let mut d = rl.begin_drawing(&thread);
 
@@ -104,15 +132,18 @@ fn main() {
         );
 
         {
-            let mut s = d.begin_shader_mode(&mut shader);
+            let mut s = d.begin_shader_mode(&mut shader.shader);
 
-            s.draw_rectangle(
-                0,
-                0,
-                s.get_render_width(),
-                s.get_render_height(),
+            s.draw_texture_pro(
+                &texture,
+                source_rec,
+                dest_rec,
+                Vector2::zero(),
+                0.0,
                 Color::WHITE,
             );
         }
     }
+
+    Ok(())
 }

@@ -172,6 +172,14 @@ impl Backend for MultiplayerBackend {
         self.set_sim_speed(speed);
     }
 
+    fn decrease_sim_speed(&mut self) {
+        self.node.send(ServerRequest::SimSlower);
+    }
+
+    fn increase_sim_speed(&mut self) {
+        self.node.send(ServerRequest::SimFaster);
+    }
+
     fn request_world_download(&mut self) {
         self.request_world_download();
     }

@@ -208,15 +208,6 @@ impl GameApp {
             let delta = WorldDelta::TogglePlayerPilotingState(id);
             self.backend.request_delta(delta);
         }
-
-        if let Some(id) = self.backend.allocated_player_id()
-            && self
-                .frontend
-                .is_satisfied("player_controller::toggle_attached_state")
-        {
-            let delta = WorldDelta::TogglePlayerAttachedState(id);
-            self.backend.request_delta(delta);
-        }
     }
 
     pub fn on_rcv_backend_event(&mut self, event: BackendEvent) {
@@ -720,6 +711,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         if app.frontend.is_satisfied("global::reload_shaders") {
             app.frontend.hot_reload_assets(&mut raylib);
+        }
+
+        if app.frontend.is_satisfied("player_controller::sim_faster") {
+            app.backend.increase_sim_speed();
+        }
+
+        if app.frontend.is_satisfied("player_controller::sim_slower") {
+            app.backend.decrease_sim_speed();
         }
 
         if app

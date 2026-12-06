@@ -294,6 +294,17 @@ impl BaryServer {
             ServerRequest::SetSimSpeed(s) => {
                 self.on_accept_set_sim_speed(client_id, s);
             }
+            ServerRequest::SimSlower => {
+                if self.tick_rate == 0 {
+                    self.nack(client_id, "Sim already paused");
+                } else {
+                    let new_speed = self.tick_rate - 1;
+                    self.on_accept_set_sim_speed(client_id, new_speed);
+                }
+            }
+            ServerRequest::SimFaster => {
+                self.on_accept_set_sim_speed(client_id, self.tick_rate + 1);
+            }
             ServerRequest::DownloadTable(table) => {
                 self.on_accept_table_dl_request(client_id, table);
             }

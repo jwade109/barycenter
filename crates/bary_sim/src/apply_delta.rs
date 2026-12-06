@@ -238,9 +238,5 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
             Player::toggle_pilot_state(world, id)?;
             Ok(())
         }
-        WorldDelta::TogglePlayerAttachedState(id) => {
-            Player::attach_detach(world, id)?;
-            Ok(())
-        }
     }
 }

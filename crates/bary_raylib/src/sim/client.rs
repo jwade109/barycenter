@@ -4,6 +4,7 @@ use crate::{
 };
 use bary_core::prelude::*;
 use bary_input::*;
+use bary_ipc::ServerRequest;
 use bary_sim::Camera;
 use bary_sim::*;
 
