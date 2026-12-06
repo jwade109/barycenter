@@ -2,7 +2,6 @@ use crate::{
     entity::Ent,
     result::{BaryError, BaryResult},
 };
-use chrono::format::Item;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -36,20 +35,29 @@ impl EntitySpawner {
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Components<E> {
     values: BTreeMap<Ent, E>,
+    // id: EntitySpawner,
 }
 
 impl<E> Default for Components<E> {
     fn default() -> Self {
         Self {
             values: BTreeMap::default(),
+            // id: EntitySpawner::default(),
         }
     }
 }
 
 impl<E> Components<E> {
+    #[deprecated]
     pub fn spawn(&mut self, id: Ent, e: E) {
         self.values.insert(id, e);
     }
+
+    // pub fn spawn_new(&mut self, e: E) -> Ent {
+    //     let id = self.id.spawn();
+    //     self.values.insert(id, e);
+    //     id
+    // }
 
     pub fn update(&mut self, id: Ent, e: E) {
         assert!(self.values.contains_key(&id));

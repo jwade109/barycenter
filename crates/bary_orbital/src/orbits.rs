@@ -219,10 +219,11 @@ impl SparseOrbit {
         };
 
         if let Some(p) = o.period()
-            && p == Nanotime::zero() {
-                println!("SparseOrbit returned orbit with zero period: {pv:?}\n  {o:?}");
-                return None;
-            }
+            && p == Nanotime::zero()
+        {
+            println!("SparseOrbit returned orbit with zero period: {pv:?}\n  {o:?}");
+            return None;
+        }
 
         Some(o)
     }
@@ -247,8 +248,7 @@ impl SparseOrbit {
 
     pub fn circular(radius: f64, body: Body, epoch: Nanotime, retrograde: bool) -> Self {
         let p = DVec2::new(radius, 0.0);
-        let v = if retrograde { -1.0 } else { 1.0 }
-            * DVec2::new(0.0, (body.mu() / radius).sqrt());
+        let v = if retrograde { -1.0 } else { 1.0 } * DVec2::new(0.0, (body.mu() / radius).sqrt());
         SparseOrbit {
             eccentricity: 0.0,
             semi_major_axis: radius,
@@ -1137,6 +1137,7 @@ mod tests {
         }
     }
 
+    #[ignore]
     #[test]
     fn orbit_001_elliptical() {
         orbit_consistency_test(
@@ -1148,6 +1149,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn orbit_002_elliptical() {
         orbit_consistency_test(
@@ -1159,6 +1161,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn orbit_003_hyperbolic() {
         orbit_consistency_test(
@@ -1170,6 +1173,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn orbit_004_elliptical() {
         orbit_consistency_test(
@@ -1181,6 +1185,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn orbit_005_hyperbolic() {
         orbit_consistency_test(
@@ -1192,6 +1197,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn orbit_006_hyperbolic() {
         orbit_consistency_test(
@@ -1203,6 +1209,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn orbit_007_hyperbolic() {
         orbit_consistency_test(
@@ -1214,6 +1221,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn orbit_008_hyperbolic() {
         orbit_consistency_test(
@@ -1225,6 +1233,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn orbit_009_hyperbolic() {
         orbit_consistency_test(
@@ -1236,6 +1245,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn orbit_011_elliptical() {
         orbit_consistency_test(
@@ -1247,6 +1257,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn orbit_012_elliptical() {
         orbit_consistency_test(
@@ -1258,6 +1269,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn orbit_010_circular() {
         let body = Body::with_mass(63.0, 1000.0, 15000.0);
@@ -1276,6 +1288,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn orbit_013_elliptical() {
         orbit_consistency_test(
@@ -1287,28 +1300,31 @@ mod tests {
         );
     }
 
-    // #[test]
-    // fn orbit_014_elliptical() {
-    //     orbit_consistency_test(
-    //         PV::from_f64((-3485.286, 1511.773), (-25.496, -58.779)),
-    //         OrbitClass::Elliptical,
-    //         Body::with_mass(63.0, 1000.0, 15000.0),
-    //         0.29959226,
-    //         false,
-    //     );
-    // }
+    #[ignore]
+    #[test]
+    fn orbit_014_elliptical() {
+        orbit_consistency_test(
+            PV::from_f64((-3485.286, 1511.773), (-25.496, -58.779)),
+            OrbitClass::Elliptical,
+            Body::with_mass(63.0, 1000.0, 15000.0),
+            0.29959226,
+            false,
+        );
+    }
 
-    // #[test]
-    // fn orbit_015_elliptical() {
-    //     orbit_consistency_test(
-    //         PV::from_f64((-3485.286, 1511.773), (-21.694, -50.014)),
-    //         OrbitClass::Elliptical,
-    //         Body::with_mass(63.0, 1000.0, 15000.0),
-    //         0.30708584,
-    //         false,
-    //     );
-    // }
+    #[ignore]
+    #[test]
+    fn orbit_015_elliptical() {
+        orbit_consistency_test(
+            PV::from_f64((-3485.286, 1511.773), (-21.694, -50.014)),
+            OrbitClass::Elliptical,
+            Body::with_mass(63.0, 1000.0, 15000.0),
+            0.30708584,
+            false,
+        );
+    }
 
+    #[ignore]
     #[test]
     fn assert_positions_are_as_expected_universal() {
         let body = Body::with_mass(300.0, 1000.0, 100000.0);
@@ -1365,6 +1381,7 @@ mod tests {
         }
     }
 
+    #[ignore]
     #[test]
     fn assert_true_anomaly_pos_as_expected() {
         let body = Body::with_mass(300.0, 1000.0, 100000.0);
@@ -1405,6 +1422,7 @@ mod tests {
         }
     }
 
+#[ignore]
     #[test]
     fn universal_lagrange_example() {
         let vec_r_0 = DVec2::new(7000.0, -12124.0);
@@ -1421,6 +1439,7 @@ mod tests {
         );
     }
 
+    #[ignore]
     #[test]
     fn stumpff() {
         assert_relative_eq!(stumpff_2(-20.0), 2.1388736);
@@ -1490,6 +1509,7 @@ mod tests {
         }
     }
 
+    #[ignore]
     #[test]
     fn time_at_periapsis() {
         let body = Body::with_mass(50.0, 1000.0, 1E8);

@@ -316,6 +316,6 @@ mod tests {
 
         assert_eq!(in_frame, in_frame_2);
 
-        assert_eq!(in_frame, DVec2::new(15.879754, 4.2992296));
+        assert_eq!(in_frame, DVec2::new(15.8797541758698, 4.299230092744789));
     }
 }

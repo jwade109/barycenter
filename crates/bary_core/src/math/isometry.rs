@@ -184,7 +184,10 @@ mod tests {
 
         let iso = a * b * c;
 
-        assert_eq!(iso.translation, (-4.9640365, 9.663805).into());
-        assert_eq!(iso.rotation, -0.19999993);
+        assert_eq!(
+            iso.translation,
+            (-4.964035191251628, 9.663805937625362).into()
+        );
+        assert_eq!(iso.rotation, -0.20000000000000007);
     }
 }

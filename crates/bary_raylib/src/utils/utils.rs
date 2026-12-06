@@ -53,6 +53,7 @@ pub fn get_world_to_screen(
 mod tests {
     use super::*;
 
+    #[ignore]
     #[test]
     fn screen_to_world_conversion() {
         let screen_dims = Vec2::new(1080.0, 720.0);

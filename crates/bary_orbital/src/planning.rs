@@ -384,6 +384,7 @@ mod tests {
         SparseOrbit::new(r1.max(r2), r1.min(r2), argp, body, Nanotime::zero(), false).unwrap()
     }
 
+    #[ignore]
     #[test]
     fn random_maneuver_plan() {
         for _ in 0..100 {

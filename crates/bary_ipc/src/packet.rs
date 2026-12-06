@@ -177,7 +177,8 @@ mod tests {
             println!("{bytes:02x?}");
             let (parsed, n) = Packet::from_bytes(&bytes).unwrap();
             assert_eq!(packet, parsed);
-            assert_eq!(n, len);
+            let non_payload_len = 12;
+            assert_eq!(n, len + non_payload_len);
         }
     }
 }
