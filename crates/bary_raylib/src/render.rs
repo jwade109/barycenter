@@ -2064,8 +2064,8 @@ fn draw_circle_shader(
 ) {
     let res = [d.get_render_width() as f32, d.get_render_height() as f32];
     set_shader_value(shader, "_resolution", res);
-    set_shader_value(shader, "_circle_center", [pos.x as f32, pos.y as f32]);
-    set_shader_value(shader, "_circle_dims", [dims.x as f32, dims.y as f32]);
+    set_shader_value(shader, "_circle_center", [pos.x, pos.y]);
+    set_shader_value(shader, "_circle_dims", [dims.x, dims.y]);
     set_shader_value(shader, "_circle_inner_color", color_to_gpu(inner_color));
     let outer_color = outer_color.into().unwrap_or(inner_color);
     set_shader_value(shader, "_circle_outer_color", color_to_gpu(outer_color));

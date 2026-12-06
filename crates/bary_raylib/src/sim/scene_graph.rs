@@ -72,8 +72,8 @@ impl LockedState {
             }
             PlayerPosition::Attached(id, offset) => {
                 let grid = world.grids.get(*id)?;
-                let iso = grid.origin() * *offset;
-                iso
+                
+                grid.origin() * *offset
             }
         };
 

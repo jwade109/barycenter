@@ -419,7 +419,7 @@ impl Propagator {
         let t1 = end;
         let t2 = end + self.dt;
 
-        if self.orbit.1.pv(t1).ok().zip(self.orbit.1.pv(t2).ok()) == None {
+        if self.orbit.1.pv(t1).ok().zip(self.orbit.1.pv(t2).ok()).is_none() {
             self.horizon = HorizonState::Terminating(t1, EventType::NumericalError);
             return Ok(());
         };

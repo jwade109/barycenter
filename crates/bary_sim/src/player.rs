@@ -5,8 +5,8 @@ use log::trace;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Instruction, NOMINAL_DT, Planet, TimedInstruction, VehicleGrid, World, get_primary_cpu_id,
-    set_cpu_instruction, set_grid_as_drifting,
+    Instruction, NOMINAL_DT, Planet, VehicleGrid, World, get_primary_cpu_id,
+    set_cpu_instruction,
 };
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
@@ -164,8 +164,11 @@ impl Player {
 
         vc.attitude = ctrl.a.to_i8() as f64 * 100.0;
 
-        vc.plus_x.throttle = 0.3 * (ctrl.y.to_i8() > 0) as u8 as f32;
-        vc.neg_x.throttle = 0.3 * (ctrl.y.to_i8() < 0) as u8 as f32;
+        vc.plus_x.throttle = (ctrl.y.to_i8() > 0) as u8 as f32;
+        vc.plus_x.use_rcs = true;
+
+        vc.neg_x.throttle = (ctrl.y.to_i8() < 0) as u8 as f32;
+        vc.neg_x.use_rcs = true;
 
         vc.plus_y.throttle = (ctrl.x.to_i8() > 0) as u8 as f32;
         vc.plus_y.use_rcs = true;
@@ -290,7 +293,7 @@ impl Player {
                     pos,
                     vel: grid.velocity,
                 };
-                return Ok(grid_id);
+                Ok(grid_id)
             }
         }
     }

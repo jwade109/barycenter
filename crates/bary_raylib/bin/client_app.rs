@@ -9,7 +9,6 @@ use bary_ui::*;
 use clap::Parser;
 use log::*;
 use raylib::prelude::*;
-use rdev::Key::ShiftLeft;
 use std::{path::PathBuf, time::Duration};
 
 mod backend;
@@ -607,7 +606,8 @@ fn draw_animations(d: &mut RaylibDrawHandle, animations: &Components<AppearingTe
     }
 }
 
-fn draw(d: &mut RaylibDrawHandle, app: &mut GameApp, ui: Tree<UiMessage>) {
+fn draw(d: &mut RaylibDrawHandle, app: &mut GameApp, _ui: Tree<UiMessage>) {
+    d.clear_background(Color::BLACK);
     if app.frontend.scene_graph.should_draw_world() {
         draw_world(app.backend.world(), &mut app.frontend, d);
     }
@@ -669,7 +669,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             s.draw_texture(&world_framebuffer, 0, 0, Color::WHITE);
             drop(s);
 
-            draw_selected_grid_info(&mut d, &app.frontend, &app.backend.world());
+            draw_selected_grid_info(&mut d, &app.frontend, app.backend.world());
 
             draw_ui(&mut d, &app.ui_state, &ui, &app.frontend.assets);
 

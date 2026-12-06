@@ -148,7 +148,7 @@ impl Inventory {
     pub fn mass_of(&self, item: Item) -> Mass {
         self.0
             .iter()
-            .filter(|&s| (s.has(item))).map(|s| s.mass())
+            .filter(|&s| s.has(item)).map(|s| s.mass())
             .sum()
     }
 
@@ -171,7 +171,7 @@ impl Inventory {
     pub fn occupied_volume_of(&self, item: Item) -> Volume {
         self.0
             .iter()
-            .filter(|&s| (s.has(item))).map(|s| s.occupied_volume())
+            .filter(|&s| s.has(item)).map(|s| s.occupied_volume())
             .sum()
     }
 
@@ -181,7 +181,7 @@ impl Inventory {
     pub fn available_volume_of(&self, item: Item) -> Volume {
         self.0
             .iter()
-            .filter(|&s| (s.has(item))).map(|s| s.available_volume())
+            .filter(|&s| s.has(item)).map(|s| s.available_volume())
             .sum()
     }
 }

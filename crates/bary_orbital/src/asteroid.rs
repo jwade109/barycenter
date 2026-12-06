@@ -388,9 +388,9 @@ pub fn make_asteroid_image(
     };
 
     for w in 0..width {
-        let sx = ((w as f32 + 0.5)) / width as f32;
+        let sx = (w as f32 + 0.5) / width as f32;
         for h in 0..height {
-            let sy = ((h as f32 + 0.5)) / height as f32;
+            let sy = (h as f32 + 0.5) / height as f32;
             let p = viewport.from_normalized(Vec2::new(sx, sy));
             let color = match ast.sample_color(p, highlight_deposits) {
                 Some(c) => c,

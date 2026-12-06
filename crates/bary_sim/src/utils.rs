@@ -24,7 +24,7 @@ pub fn load_names_from_file(
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     Ok(std::fs::read_to_string(filename)?
         .lines()
-        .filter(|&s| (!s.is_empty()))
+        .filter(|&s| !s.is_empty())
         .map(|s| s.to_string())
         .collect())
 }
@@ -271,10 +271,12 @@ pub fn insert_part(
         classification: proto.classification(),
     };
 
-    let part_id = world.spawner.spawn();
+    let part_id = world.parts.spawn_new(part);
+
+    // let part_id = world.spawner.spawn();
 
     grid.parts.insert(part_id);
-    world.parts.spawn(part_id, part);
+    // world.parts.spawn(part_id, part);
 
     grid.mark_occupied(instance.region, instance.layer(), part_id);
 

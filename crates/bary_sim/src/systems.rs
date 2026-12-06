@@ -425,13 +425,11 @@ mod tests {
             GridRegion::new((2, 20), Rotation::East, dims),
         );
 
-        let expected_id = world.spawner.next();
-
         let id = insert_part(grid_id, &mut world, &instance, true).unwrap();
 
         assert_world_is_consistent(&world);
 
-        assert_eq!(id, expected_id);
+        assert_eq!(id, Ent(98));
 
         let part = world.parts.get(id).unwrap();
 
@@ -587,8 +585,8 @@ mod tests {
         assert_eq!(grid.thrusters, [a_id, b_id].into());
         assert_eq!(grid.parts_mass, Mass::grams(870000));
 
-        assert_eq!(a_id, expected_id + 1);
-        assert_eq!(b_id, expected_id + 2);
+        assert_eq!(a_id, Ent(0));
+        assert_eq!(b_id, Ent(1));
 
         let r1 = set_thruster_state(a_id, &mut world, 1.0);
         let r2 = set_thruster_state(b_id, &mut world, 1.0);
@@ -1121,9 +1119,9 @@ mod tests {
         let part_b = *parts[20];
         let part_c = *parts[37];
 
-        assert_eq!(part_a, Ent(48));
-        assert_eq!(part_b, Ent(56));
-        assert_eq!(part_c, Ent(73));
+        assert_eq!(part_a, Ent(12));
+        assert_eq!(part_b, Ent(20));
+        assert_eq!(part_c, Ent(37));
 
         let op_a = destroy_part_without_integrity_check(&mut world, part_a, false);
         let op_b = destroy_part_without_integrity_check(&mut world, part_b, false);

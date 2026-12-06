@@ -50,7 +50,7 @@ impl DialogueSender {
         let dialogue = Dialogue::from_path(&path).ok();
 
         Self {
-            path: path,
+            path,
             dialogue,
         }
     }

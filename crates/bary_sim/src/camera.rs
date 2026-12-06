@@ -27,7 +27,7 @@ impl Camera {
 
     pub fn world_to_screen(&self, p: DVec2, screen_size: DVec2) -> DVec2 {
         let delta = p - self.isometry.translation;
-        let delta = rotate_f64(delta, (-self.isometry.rotation));
+        let delta = rotate_f64(delta, -self.isometry.rotation);
         let scaled = delta * self.zoom as f64;
         scaled + screen_size / 2.0
     }

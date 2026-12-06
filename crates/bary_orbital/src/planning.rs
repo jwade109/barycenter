@@ -229,7 +229,7 @@ fn bielliptic_transfer(
 
     let p1 = hohmann_transfer(current, &intermediate, now)?;
 
-    let intermediate = p1.segments.iter().nth(1)?;
+    let intermediate = p1.segments.get(1)?;
 
     let p2 = hohmann_transfer(&intermediate.orbit, destination, p1.end())?;
 
