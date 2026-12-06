@@ -2,7 +2,7 @@ use bary_core::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
 
-use crate::World;
+use crate::{PlayerPosition, World};
 
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct Tracker {
@@ -66,7 +66,9 @@ impl Tracker {
                     grid.centroid_isometry(),
                 );
             } else if let Ok(player) = world.players.try_get(*id) {
-                tracker.add(player.pos, player.pos, player.pos);
+                if let PlayerPosition::Free { pos, .. } = player.pos {
+                    tracker.add(pos, pos, pos);
+                }
             } else {
                 to_despawn.insert(*id);
             }

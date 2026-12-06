@@ -13,7 +13,12 @@ pub struct Assets {
     lato_regular: Option<Rc<Font>>,
     fira_code: Option<Rc<Font>>,
     consolas: Option<Rc<Font>>,
+    depature_mono: Option<Rc<Font>>,
+
     pub thruster_shader: Shader,
+    pub bloom_shader: Shader,
+    pub circle_shader: Shader,
+
     pub part_textures: BTreeMap<String, Texture2D>,
     pub __animation: MaybeTexture,
     pub terrain_spritesheet: MaybeTexture,
@@ -23,6 +28,10 @@ pub struct Assets {
     pub keybinds: GlobalKeybinds,
 }
 
+fn load_fragment_shader(raylib: &mut Raylib, path: &str) -> Shader {
+    raylib.handle.load_shader(&raylib.thread, None, Some(path))
+}
+
 impl Assets {
     pub fn load(raylib: &mut Raylib) -> Self {
         debug!("Loading assets");
@@ -30,6 +39,7 @@ impl Assets {
         let lato_regular = load_font(raylib, "assets/fonts/Lato-Regular.ttf");
         let fira_code = load_font(raylib, "assets/fonts/FiraCode-Bold.ttf");
         let consolas = load_font(raylib, "assets/fonts/Consolas-Regular.ttf");
+        let depature_mono = load_font(raylib, "assets/fonts/DepartureMono-Regular.otf");
 
         let ship_names = load_names_from_file("assets/ship_names.txt").unwrap_or(vec![]);
 
@@ -46,10 +56,9 @@ impl Assets {
             }
         }
 
-        let thruster_shader =
-            raylib
-                .handle
-                .load_shader(&raylib.thread, None, Some("assets/shaders/thruster.fs"));
+        let thruster_shader = load_fragment_shader(raylib, "assets/shaders/thruster_plume.fs");
+        let bloom_shader = load_fragment_shader(raylib, "assets/shaders/bloom.fs");
+        let circle_shader = load_fragment_shader(raylib, "assets/shaders/circle.fs");
 
         let terrain_spritesheet = raylib
             .handle
@@ -70,7 +79,10 @@ impl Assets {
             lato_regular,
             fira_code,
             consolas,
+            depature_mono,
             thruster_shader,
+            bloom_shader,
+            circle_shader,
             part_textures,
             __animation: None,
             terrain_spritesheet,
@@ -89,14 +101,18 @@ impl Assets {
 fn load_font(raylib: &mut Raylib, filename: &str) -> Option<Rc<Font>> {
     let font = raylib
         .handle
-        .load_font_ex(&raylib.thread, filename, 32, None)
+        .load_font_ex(&raylib.thread, filename, 64, None)
         .ok()?;
+
+    font.texture()
+        .set_texture_filter(&raylib.thread, TextureFilter::TEXTURE_FILTER_BILINEAR);
+
     Some(Rc::new(font))
 }
 
 pub struct Raylib {
-    handle: RaylibHandle,
-    thread: RaylibThread,
+    pub handle: RaylibHandle,
+    pub thread: RaylibThread,
 }
 
 impl Raylib {
@@ -123,6 +139,15 @@ impl Raylib {
 
     pub fn draw(&mut self, func: impl FnMut(RaylibDrawHandle)) {
         self.handle.draw(&self.thread, func);
+    }
+
+    pub fn draw_to_texture(
+        &mut self,
+        framebuffer: &mut RenderTexture2D,
+        func: impl FnMut(raylib::prelude::RaylibTextureMode<'_, raylib::RaylibHandle>),
+    ) {
+        self.handle
+            .draw_texture_mode(&self.thread, framebuffer, func)
     }
 
     pub fn handle(&self) -> &RaylibHandle {

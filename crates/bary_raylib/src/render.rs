@@ -18,6 +18,7 @@ use bary_sim::*;
 use bary_terminal::*;
 use bary_ui::*;
 use early_returns::*;
+use log::warn;
 use raylib::prelude::*;
 use rdev::Key::ShiftLeft;
 
@@ -361,10 +362,13 @@ fn draw_orbits(d: &mut RaylibDrawHandle, world: &World) {
     }
 
     for player in world.players.values() {
+        let PlayerPosition::Free { pos, vel } = &player.pos else {
+            continue;
+        };
         let parent_id = some_or_continue!(player.orbital_parent);
         let planet = some_or_continue!(world.planets.get(parent_id));
-        let pos = player.pos.tr() - planet.pos.tr();
-        let vel = player.vel.tr() - planet.vel.tr();
+        let pos = pos.tr() - planet.pos.tr();
+        let vel = vel.tr() - planet.vel.tr();
         if let Some(orbit) = SparseOrbit::from_pv((pos, vel), planet.body, Nanotime::zero()) {
             draw_orbit(d, planet.pos.tr(), &orbit, Color::TEAL);
         }
@@ -404,10 +408,6 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
     );
 
     draw_selection_info(&mut c, &world.grids, client);
-
-    draw_lights(&mut c, world, client);
-
-    draw_thruster_plumes(&mut c, world, client);
 
     draw_trackers(&mut c, &world.tracking, client.alt_mode);
 
@@ -460,19 +460,19 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
     draw_parts_under_players(&mut c, world);
 
-    draw_players(&mut c, &world.players, client.alt_mode);
+    draw_players(&mut c, world, client.alt_mode);
 
     drop(c);
 
     draw_grid_far_indicators(&world.grids, d, client, &raylib_camera, &client.assets);
 
-    draw_selected_grid_info(d, client, world, client.screen_dims, &client.assets);
-
     draw_editor_rename_field(d, client);
 
     draw_chat(d, &client.chat, client.screen_dims, &client.assets);
 
-    // draw_thruster_shader(d, world, client);
+    draw_thruster_plumes_shader(d, world, client, &camera);
+
+    draw_lights_with_shaders(d, world, client, &camera);
 
     // draw_imgui(d, gui, assets);
 
@@ -485,13 +485,17 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
 fn draw_parts_under_players(d: &mut RaylibDrawHandle, world: &World) {
     for player in world.players.values() {
+        let PlayerPosition::Free { pos, vel } = &player.pos else {
+            continue;
+        };
+
         // TODO(optimization) spatial data structure for grids!
         for grid in world.grids.values() {
-            let player_in_grid_local = grid.origin().in_frame(player.pos.tr());
+            let player_in_grid_local = grid.origin().in_frame(pos.tr());
             let p = PartCoord::from_meters_floored(player_in_grid_local);
             let parts = grid.get_parts_at(p);
             if let Some(parts) = parts {
-                draw_grid_coord(d, grid.origin(), p, Color::RED);
+                draw_grid_coord(d, grid.origin(), p, Color::RED, true);
                 for (layer, part_id) in parts.iter() {
                     let part = world.parts.get(part_id).expect("Expected a part");
                     draw_grid_region(
@@ -508,24 +512,33 @@ fn draw_parts_under_players(d: &mut RaylibDrawHandle, world: &World) {
     }
 }
 
-fn draw_players(d: &mut RaylibDrawHandle, players: &Components<Player>, alt_mode: bool) {
-    for (id, player) in players.iter() {
+fn get_player_pos(player: &Player, grids: &Components<VehicleGrid>) -> Option<Isometry2d> {
+    match player.pos {
+        PlayerPosition::Free { pos, vel } => Some(pos),
+        PlayerPosition::Piloting(_) => None,
+        PlayerPosition::Attached(grid_id, offset) => {
+            let grid = grids.get(grid_id)?;
+            Some(grid.origin() * offset)
+        }
+    }
+}
+
+fn draw_players(d: &mut RaylibDrawHandle, world: &World, alt_mode: bool) {
+    for (id, player) in world.players.iter() {
+        let Some(iso) = get_player_pos(player, &world.grids) else {
+            continue;
+        };
+
         if player.is_connected {
-            fill_circle(d, player.pos.tr(), 0.2, Color::GRAY);
-            draw_isometry_axes(d, player.pos, "", DVec2::splat(0.6));
+            fill_circle(d, iso.tr(), 0.2, Color::GRAY);
+            draw_isometry_axes(d, iso, "", DVec2::splat(0.6));
         } else {
-            draw_circle(d, player.pos.tr(), 0.2, Color::TEAL);
-            draw_circle(d, player.pos.tr(), 0.5, Color::BLUE);
+            draw_circle(d, iso.tr(), 0.2, Color::TEAL);
+            draw_circle(d, iso.tr(), 0.5, Color::BLUE);
         }
         if alt_mode {
-            let text = format!(
-                "{} {} {} {:?}",
-                id,
-                player.username,
-                velocity_str_v(player.vel.tr()),
-                player.controls
-            );
-            draw_text(d, player.pos, &text, 0.2);
+            let text = format!("{} {} {:?}", id, player.username, player.controls);
+            draw_text(d, iso, &text, 0.2);
         }
     }
 }
@@ -647,9 +660,14 @@ pub fn draw_grid_coord(
     origin: Isometry2d,
     coord: PartCoord,
     color: Color,
+    fill: bool,
 ) {
     let iso = origin.offset(coord.to_meters());
-    draw_rectangle(d, iso, Vec2::splat(PartCoord::CELL_WIDTH), color, 0.03);
+    if fill {
+        fill_rectangle(d, iso, Vec2::splat(PartCoord::CELL_WIDTH), color);
+    } else {
+        draw_rectangle(d, iso, Vec2::splat(PartCoord::CELL_WIDTH), color, 0.03);
+    }
 }
 
 pub fn draw_grid_lattice_point(
@@ -677,7 +695,7 @@ pub fn draw_hovered_part_cursor(d: &mut RaylibDrawHandle, world: &World, client:
         Color::GRAY
     };
 
-    draw_grid_coord(d, grid.origin(), gridloc.coord, color);
+    draw_grid_coord(d, grid.origin(), gridloc.coord, color, false);
 }
 
 pub fn draw_mouse_screen_position(d: &mut RaylibDrawHandle, mouse_screen_position: Option<Vec2>) {
@@ -735,14 +753,7 @@ pub fn draw_text_centered_weak(
     let dims = font.measure_text(text, font_size as f32, spacing);
     let text_origin = Vector2::new(pos.x - dims.x / 2.0, pos.y - dims.y / 2.0);
 
-    d.draw_text_ex(
-        font,
-        text,
-        text_origin,
-        font_size as f32,
-        spacing,
-        color,
-    );
+    d.draw_text_ex(font, text, text_origin, font_size as f32, spacing, color);
 }
 
 fn draw_grid_region(
@@ -822,27 +833,38 @@ fn get_orbital_parent_name(world: &World, parent: Ent) -> Option<&str> {
     Some(&planet.name)
 }
 
-fn draw_selected_grid_info(
-    d: &mut RaylibDrawHandle,
-    client: &FrontEnd,
-    world: &World,
-    screen_dims: Vec2,
-    assets: &Assets,
-) {
-    let grid_id = some_or_return!(client.focused_grid_id());
+fn get_piloted_ship(fr: &FrontEnd, world: &World) -> Option<Ent> {
+    let SceneGraph::LockedToPlayer(state) = &fr.scene_graph else {
+        return None;
+    };
+
+    let Some(player) = world.players.get(state.player_id) else {
+        return None;
+    };
+
+    if let PlayerPosition::Piloting(id) = &player.pos {
+        Some(*id)
+    } else {
+        None
+    }
+}
+
+pub fn draw_selected_grid_info(d: &mut RaylibDrawHandle, client: &FrontEnd, world: &World) {
+    let grid_id = some_or_return!(get_piloted_ship(client, world));
     let grid = ok_or_return!(world.grids.try_get(grid_id));
 
-    let font_size = 26.0;
+    let font_size = 18.0;
 
     let parts_label = format!("{} parts - {}", grid.parts.len(), grid.parts_mass);
-    let title_label = if let Some(bp) = &grid.blueprint {
-        format!("{}-{} / \"{}\"", bp.0.to_uppercase(), bp.1, grid.name)
-    } else {
-        format!("\"{}\"", grid.name)
-    };
-    let pos_label = format!("{:0.2} m", grid.particle_location.translation);
-    let vel_label = format!("{:0.2} m/s", grid.velocity.translation);
-    let acc_label = format!("{:0.2} m/s^2", grid.linear_acceleration());
+    let blueprint_label = grid
+        .blueprint
+        .as_ref()
+        .map(|bp| format!("{}-{}", bp.0.to_uppercase(), bp.1));
+
+    let p = grid.particle_location.translation;
+    let v = grid.velocity.translation;
+    let r = grid.velocity.rotation;
+    let a = grid.linear_acceleration();
 
     let orbital_label = grid
         .orbital_parent
@@ -850,31 +872,37 @@ fn draw_selected_grid_info(
         .map(|s| format!("Orbiting {s}"))
         .unwrap_or_default();
 
-    let username_label = grid
-        .controlled_by
-        .as_ref()
-        .map(|s| format!("Controlled by {s}"))
-        .unwrap_or_default();
-
     let rpm_label = format!("{:0.1} deg/s", grid.velocity.rotation * 2.0 * PI_64);
 
-    let hx = screen_dims.x / 2.0;
+    let hx = 200.0;
+    let tons = grid.parts_mass.to_kg_f64() / 1000.0;
 
-    let labels = [
-        (title_label, hx, 50.0),
-        (parts_label, hx, 80.0),
-        (orbital_label, hx, 110.0),
-        (username_label, hx, 140.0),
-        (pos_label, hx, screen_dims.y - 50.0),
-        (vel_label, hx + 300.0, screen_dims.y - 50.0),
-        (acc_label, hx - 300.0, screen_dims.y - 50.0),
-        (rpm_label, hx, screen_dims.y - 80.0),
+    let mut labels = vec![
+        Some(format!("NAME      {}", grid.name)),
+        blueprint_label.map(|s| format!("MODEL     {}", s)),
+        Some(format!("PARTS     {}", grid.parts.len())),
+        Some(format!("PARTS     {:.1} TONS", tons,)),
+        Some(format!("ORBIT     {orbital_label}")),
+        Some(String::new()),
+        Some(format!("      {:>9}{:>9}{:>9}", "X", "Y", "Z")),
+        Some(format!("POS   {:>9.1}{:>9.1}{:>9}", p.x, p.y, "--")),
+        Some(format!("VEL   {:>9.1}{:>9.1}{:>9}", v.x, v.y, "--")),
+        Some(format!("ACC   {:>9.1}{:>9.1}{:>9}", a.x, a.y, "--")),
+        Some(format!("ROT   {:>9.1}", r)),
+        Some(String::new()),
+        Some("Press E to enter Ship Editor".into()),
+        Some("Press V to toggle map view".into()),
     ];
 
-    let font = assets.ui_font();
-    for (label, x, y) in labels {
-        let pos = Vector2::new(x, y);
-        draw_text_centered(d, font.as_ref(), &label, pos, font_size, Color::WHITE);
+    let font = client.assets.ui_font();
+    let mut y = 400.0;
+    for label in labels {
+        let Some(label) = label else {
+            continue;
+        };
+        let pos = Vector2::new(500.0, y);
+        d.draw_text_ex(font.as_ref(), &label, pos, font_size, 0.0, Color::GRAY);
+        y += font_size * 1.3;
     }
 }
 
@@ -1161,6 +1189,18 @@ pub fn draw_parts(
     }
 }
 
+pub fn draw_grid_silhouette(
+    d: &mut RaylibDrawHandle,
+    grid: &VehicleGrid,
+    grid_origin: Isometry2d,
+    color: Color,
+) {
+    for occ in grid.occupancy.keys() {
+        let coord = PartCoord::new(*occ);
+        draw_grid_coord(d, grid_origin, coord, color, true);
+    }
+}
+
 pub fn draw_computer_targets(d: &mut RaylibDrawHandle, world: &World) {
     for (cpu_id, cpu) in world.computers.iter() {
         let Ok(part) = world.parts.try_get(*cpu_id) else {
@@ -1175,13 +1215,12 @@ pub fn draw_computer_targets(d: &mut RaylibDrawHandle, world: &World) {
             continue;
         };
 
-        draw_isometry_axes(d, pose, &grid.name, DVec2::new(1.0, 0.4));
-
-        for occ in grid.occupancy.keys() {
-            let coord = PartCoord::new(*occ);
-            let origin = pose.offset(-grid.centroid());
-            draw_grid_coord(d, origin, coord, Color::TEAL);
-        }
+        draw_grid_silhouette(
+            d,
+            grid,
+            pose.offset(-grid.center_of_mass),
+            Color::GRAY.alpha(0.2),
+        );
     }
 }
 
@@ -1439,8 +1478,10 @@ fn draw_selection_info(
     if let Some(gridloc) = free.hovered_vehicle {
         let grid = ok_or_return!(grids.try_get(gridloc.grid_id));
         let loc = grid.centroid_isometry();
-        let r = grid.bounding_radius() * 1.4;
+        let r = grid.bounding_radius();
         draw_circle(d, loc.translation, r, Color::GREEN);
+        let r = grid.collision_radius();
+        draw_circle(d, loc.translation, r, Color::YELLOW);
     }
     for loc in &free.selected_vehicles {
         let grid = ok_or_return!(grids.try_get(loc.grid_id));
@@ -1638,30 +1679,65 @@ fn draw_grid_lines(
     }
 }
 
-fn draw_thruster_shader(d: &mut RaylibDrawHandle, world: &World, client: &mut FrontEnd) {
-    let lb_loc = client
-        .assets
-        .thruster_shader
-        .get_shader_location("_lower_bound");
+fn set_shader_value<T: ShaderV>(shader: &mut Shader, name: &str, value: T) {
+    let loc = shader.get_shader_location(name);
+    shader.set_shader_value(loc, value);
+}
 
-    let time_loc = client
-        .assets
-        .thruster_shader
-        .get_shader_location("_current_time");
+fn draw_thruster_plumes_shader(
+    d: &mut RaylibDrawHandle,
+    world: &World,
+    client: &mut FrontEnd,
+    camera: &Camera,
+) {
+    for (thruster_id, thruster) in world.thrusters.iter() {
+        if !thruster.is_visibly_firing() {
+            continue;
+        }
 
-    let res_loc = client
-        .assets
-        .thruster_shader
-        .get_shader_location("_resolution");
+        let part = world.parts.get(*thruster_id).unwrap();
+        let grid = world.grids.get(part.grid_id).unwrap();
+        let mut iso = grid.origin() * part.region.center_isometry();
 
-    let current_time = apparent_elapsed_time(world.ticks).as_secs_f32();
-    client
-        .assets
-        .thruster_shader
-        .set_shader_value(time_loc, current_time);
+        let screen_size = DVec2::new(d.get_screen_width() as f64, d.get_screen_height() as f64);
+        iso.translation = camera.world_to_screen(iso.translation, screen_size);
+        iso.rotation += PI_64 - camera.isometry.rotation;
 
-    let res = [d.get_render_width() as f32, d.get_render_height() as f32];
-    client.assets.thruster_shader.set_shader_value(res_loc, res);
+        draw_thruster_shader(d, client, iso, camera.zoom, world.ticks)
+    }
+}
+
+fn draw_thruster_shader(
+    d: &mut RaylibDrawHandle,
+    client: &mut FrontEnd,
+    iso: Isometry2d,
+    zoom: f32,
+    ticks: u64,
+) {
+    if !client.assets.thruster_shader.is_shader_valid() {
+        warn!("Invalid thruster shader");
+        return;
+    }
+
+    let shader = &mut client.assets.thruster_shader;
+
+    let current_time: f32 = apparent_elapsed_time(ticks).as_secs_f32();
+    set_shader_value(shader, "_current_time", current_time);
+
+    let resolution = [d.get_render_width() as f32, d.get_render_height() as f32];
+    set_shader_value(shader, "_resolution", resolution);
+
+    let mouse_pos = [
+        d.get_mouse_x() as f32,
+        d.get_render_height() as f32 - d.get_mouse_y() as f32,
+    ];
+    set_shader_value(shader, "_mouse_pos", mouse_pos);
+
+    let p = iso.translation.as_vec2();
+    let r = iso.rotation as f32;
+    set_shader_value(shader, "_isometry", [p.x, p.y, r]);
+
+    set_shader_value(shader, "_scale", zoom);
 
     let mut s = d.begin_shader_mode(&mut client.assets.thruster_shader);
     s.draw_rectangle(
@@ -1673,65 +1749,15 @@ fn draw_thruster_shader(d: &mut RaylibDrawHandle, world: &World, client: &mut Fr
     );
 }
 
-fn draw_thruster_plumes(d: &mut RaylibDrawHandle, world: &World, client: &FrontEnd) {
+fn draw_lights_with_shaders(
+    d: &mut RaylibDrawHandle,
+    world: &World,
+    client: &mut FrontEnd,
+    camera: &Camera,
+) {
     let camera = some_or_return!(client.scene_graph.camera(world));
 
-    if camera.zoom < 2.0 {
-        return;
-    }
-
-    let time_offset = apparent_elapsed_time(world.ticks).subsec_millis() as f64 / 1000.0;
-
-    for (e, t) in world.thrusters.iter() {
-        if t.clamped_throttle() < 0.001 {
-            continue;
-        }
-
-        let Ok(part) = world.parts.try_get(*e) else {
-            continue;
-        };
-
-        let Ok(grid) = world.grids.try_get(part.grid_id) else {
-            continue;
-        };
-
-        let origin = grid.origin();
-
-        let mut part_iso = part_isometry(origin, part.region);
-        let mut dims = part.region.part_aligned_dims().to_meters().as_dvec2();
-        let p = part_iso.translation + part_iso.local_y() * dims.y / 2.0;
-        dims.x *= 2.0 * t.clamped_throttle() as f64;
-        let offset = part_iso.local_x() * dims.x;
-        let mut iso = part_iso;
-        iso.translation -= offset;
-
-        let center_isometry = origin * part.region.center_isometry();
-
-        let max_length = t.clamped_throttle() as f64 * 6.0 + 5.0;
-        let base_width = 0.02;
-        let max_width = 4.0;
-
-        for (rs, c) in [(1.0, Color::RED), (0.8, Color::ORANGE), (0.5, Color::WHITE)] {
-            for s in linspace(0.0, 1.0, 12) {
-                let x = s as f64 * max_length;
-                let l = (time_offset * 50.0 + x) % max_length;
-                let p = center_isometry.tr() - center_isometry.local_x() * l;
-                let s = l / max_length;
-                let mut r = base_width + max_width * s;
-                let alpha = 0.2 * ((1.0 - s) * t.clamped_throttle() as f64).clamp(0.0, 0.6);
-                let rand = rand(0.9, 1.1) as f64;
-                if r > 0.01 {
-                    fill_circle(d, p, r * rs * rand, c.alpha(alpha as f32));
-                }
-            }
-        }
-
-        draw_light_source(d, p, dims.x, Color::RED);
-    }
-}
-
-fn draw_lights(d: &mut RaylibDrawHandle, world: &World, client: &FrontEnd) {
-    let camera = some_or_return!(client.scene_graph.camera(world));
+    let screen_size = DVec2::new(d.get_render_width() as f64, d.get_render_height() as f64);
 
     if camera.zoom < 2.0 {
         return;
@@ -1760,15 +1786,28 @@ fn draw_lights(d: &mut RaylibDrawHandle, world: &World, client: &FrontEnd) {
                 continue;
             };
 
-            let rate = 3;
-
-            if !light.is_on(world.ticks as u32 * rate) {
+            if !light.is_on(world.ticks as u32) {
                 continue;
             }
 
             let light_isometry = origin * part.region.center_isometry();
-            fill_rectangle(d, light_isometry, Vec2::splat(0.1), Color::ORANGE);
-            draw_light_source(d, light_isometry.translation, 0.1, Color::YELLOW);
+
+            let mut pos = camera
+                .world_to_screen(light_isometry.tr(), screen_size)
+                .as_vec2();
+
+            pos.y = screen_size.y as f32 - pos.y;
+
+            let light_color = Color::YELLOW.lerp(Color::WHITE, 0.4);
+
+            draw_circle_shader(
+                d,
+                &mut client.assets.circle_shader,
+                pos,
+                Vec2::splat(1.5) * camera.zoom,
+                light_color.alpha(0.9),
+                Color::WHITE.alpha(0.0),
+            );
         }
     }
 }
@@ -1941,9 +1980,10 @@ fn draw_asteroid(d: &mut RaylibDrawHandle, rock: &BigRock, world: &World, client
                 for y in min.0.y..=max.0.y {
                     let c = ChunkIndex((x, y).into());
                     if is_chunk_onscreen(camera, rock.iso, c, client)
-                        && let Some(id) = rock.chunks.get(&c) {
-                            chunks_to_draw.push((c, *id));
-                        }
+                        && let Some(id) = rock.chunks.get(&c)
+                    {
+                        chunks_to_draw.push((c, *id));
+                    }
                 }
             }
         }
@@ -2003,6 +2043,76 @@ fn severity_to_color(s: LogLevel) -> Color {
         LogLevel::Terminal => Color::ORANGE,
         LogLevel::Command => Color::WHITE,
     }
+}
+
+fn color_to_gpu(color: Color) -> [f32; 4] {
+    [
+        color.r as f32,
+        color.g as f32,
+        color.b as f32,
+        color.a as f32,
+    ]
+}
+
+fn draw_circle_shader(
+    d: &mut RaylibDrawHandle,
+    shader: &mut Shader,
+    pos: Vec2,
+    dims: Vec2,
+    inner_color: Color,
+    outer_color: impl Into<Option<Color>>,
+) {
+    let res = [d.get_render_width() as f32, d.get_render_height() as f32];
+    set_shader_value(shader, "_resolution", res);
+    set_shader_value(shader, "_circle_center", [pos.x as f32, pos.y as f32]);
+    set_shader_value(shader, "_circle_dims", [dims.x as f32, dims.y as f32]);
+    set_shader_value(shader, "_circle_inner_color", color_to_gpu(inner_color));
+    let outer_color = outer_color.into().unwrap_or(inner_color);
+    set_shader_value(shader, "_circle_outer_color", color_to_gpu(outer_color));
+    let x = pos.x - dims.x / 2.0;
+    let y = pos.y - dims.y / 2.0;
+    let mut s = d.begin_shader_mode(shader);
+    s.draw_rectangle(
+        x as i32,
+        y as i32,
+        dims.x as i32,
+        dims.y as i32,
+        Color::WHITE,
+    );
+}
+
+pub fn draw_test_circles(d: &mut RaylibDrawHandle, assets: &mut Assets) {
+    let shader = &mut assets.circle_shader;
+
+    for i in 1..6 {
+        let x = i as f32 * 100.0;
+        draw_circle_shader(
+            d,
+            shader,
+            Vec2::splat(x),
+            Vec2::splat(100.0),
+            Color::RED.alpha(0.4),
+            None,
+        );
+    }
+
+    draw_circle_shader(
+        d,
+        shader,
+        Vec2::new(350.0, 200.0),
+        Vec2::new(150.0, 100.0),
+        Color::GREEN.alpha(0.6),
+        None,
+    );
+
+    draw_circle_shader(
+        d,
+        shader,
+        Vec2::new(600.0, 250.0),
+        Vec2::new(300.0, 300.0),
+        Color::GREEN.alpha(0.6),
+        None,
+    );
 }
 
 pub fn draw_terminal<T: std::fmt::Debug>(

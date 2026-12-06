@@ -1,7 +1,7 @@
 use crate::{EditorState, FreeFlying};
 use bary_core::prelude::*;
 use bary_input::InputState;
-use bary_sim::{Camera, World};
+use bary_sim::{Camera, PlayerPosition, World};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scene {
@@ -9,7 +9,6 @@ pub enum Scene {
     ListSaves,
     Kicked,
     Settings,
-    Pilot(Ent),
     Editor(Ent),
     Free,
 }
@@ -62,7 +61,23 @@ impl LockedState {
 
     pub fn get_camera(&self, world: &World) -> Option<Camera> {
         let player = world.players.get(self.player_id)?;
-        Some(Camera::new(player.pos, self.zoom))
+
+        let iso = match &player.pos {
+            PlayerPosition::Free { pos, .. } => *pos,
+            PlayerPosition::Piloting(id) => {
+                let grid = world.grids.get(*id)?;
+                let mut iso = grid.centroid_isometry();
+                iso.rotation -= PI_64 / 2.0;
+                iso
+            }
+            PlayerPosition::Attached(id, offset) => {
+                let grid = world.grids.get(*id)?;
+                let iso = grid.origin() * *offset;
+                iso
+            }
+        };
+
+        Some(Camera::new(iso, self.zoom))
     }
 }
 
@@ -97,7 +112,6 @@ impl SceneGraph {
             (Self::Editor(state), Scene::Free) => {
                 Self::Free(FreeFlying::new(state.camera, Some(state.vehicle)))
             }
-            (_, Scene::Pilot(id)) => Self::LockedToPlayer(LockedState::new(id)),
             (SceneGraph::LockedToPlayer(_pilot), Scene::Free) => {
                 Self::Free(FreeFlying::new(Camera::default(), None))
             }

@@ -2,10 +2,16 @@ use bary_core::prelude::*;
 use bary_parts::ThrusterPrototype;
 use serde::{Deserialize, Serialize};
 
+use crate::World;
+
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct Thruster {
     angular_throttle: f32,
     linear_throttle: f32,
+    /// number of ticks of full-thrust equivalent
+    /// accumulated on this thruster.
+    acc_throttle_time: f32,
+    is_visibly_firing: bool,
     is_rcs: bool,
     thrust: f32,
     /// the entity that last modified this thruster's state
@@ -18,6 +24,8 @@ impl Thruster {
             angular_throttle: 0.0,
             linear_throttle: 0.0,
             is_rcs: proto.is_rcs,
+            acc_throttle_time: 0.0,
+            is_visibly_firing: false,
             // TODO(gross)
             thrust: proto.thrust as f32,
             last_controlled_by: None,
@@ -29,6 +37,8 @@ impl Thruster {
             angular_throttle: 0.0,
             linear_throttle: 0.0,
             is_rcs: true,
+            acc_throttle_time: 0.0,
+            is_visibly_firing: false,
             thrust,
             last_controlled_by: None,
         }
@@ -39,6 +49,8 @@ impl Thruster {
             angular_throttle: 0.0,
             linear_throttle: 0.0,
             is_rcs: false,
+            acc_throttle_time: 0.0,
+            is_visibly_firing: false,
             thrust,
             last_controlled_by: None,
         }
@@ -50,6 +62,10 @@ impl Thruster {
 
     pub fn is_on(&self) -> bool {
         self.unclamped_throttle() > 0.0
+    }
+
+    pub fn is_visibly_firing(&self) -> bool {
+        self.is_visibly_firing
     }
 
     pub fn unclamped_throttle(&self) -> f32 {
@@ -74,11 +90,28 @@ impl Thruster {
         angular_throttle: f32,
         identity: Option<Ent>,
     ) -> bool {
-        let changed = self.linear_throttle != linear_throttle
-            || self.angular_throttle != angular_throttle;
+        let changed =
+            self.linear_throttle != linear_throttle || self.angular_throttle != angular_throttle;
         self.linear_throttle = linear_throttle;
         self.angular_throttle = angular_throttle;
         self.last_controlled_by = identity;
         changed
+    }
+
+    fn step(&mut self) {
+        let throttle = self.clamped_throttle();
+        self.acc_throttle_time += throttle;
+        if self.acc_throttle_time > 1.0 {
+            self.acc_throttle_time -= 1.0;
+            self.is_visibly_firing = true;
+        } else {
+            self.is_visibly_firing = self.clamped_throttle() > 0.05;
+        }
+    }
+
+    pub fn update_all(world: &mut World) {
+        for thruster in world.thrusters.values_mut() {
+            thruster.step();
+        }
     }
 }

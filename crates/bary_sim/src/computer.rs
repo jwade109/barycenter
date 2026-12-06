@@ -23,6 +23,9 @@ pub struct Computer {
     vehicle_control: VehicleControl,
     prototype: Ent,
     thruster_odometry: DVec2,
+    // manually set thruster control
+    manual_control: Option<VehicleControl>,
+    // controller setpoints
     target_angle: Option<Angle>,
     target_pos: Option<DVec2>,
     target_vel: Option<DVec2>,
@@ -45,6 +48,7 @@ impl Computer {
             thruster_odometry: DVec2::ZERO,
             grid_info: None,
             attitude_pd: PDCtrl::new(3.0, 20.0),
+            manual_control: None,
             target_angle: None,
             target_pos: None,
             target_vel: None,
@@ -113,6 +117,7 @@ impl Computer {
     }
 
     pub fn set_drift(&mut self) {
+        self.manual_control = None;
         self.target_angle = None;
         self.target_vel = None;
         self.target_pos = None;
@@ -123,15 +128,18 @@ impl Computer {
     pub fn enqueue_instruction(&mut self, ti: TimedInstruction) {
         match ti.instruction {
             Instruction::HoldAttitude(a) => {
+                self.manual_control = None;
                 self.target_angle = Some(a);
             }
             Instruction::HoldPosition(p) => {
+                self.manual_control = None;
                 self.target_angle = Some(p.rotation.into());
                 self.target_pos = Some(p.tr());
                 self.target_vel = None;
                 self.target_odometry = None;
             }
             Instruction::HoldVelocity(v) => {
+                self.manual_control = None;
                 self.target_vel = Some(v);
                 self.target_pos = None;
                 self.target_odometry = None;
@@ -140,9 +148,17 @@ impl Computer {
                 self.set_drift();
             }
             Instruction::DeltaV(dv) => {
+                self.manual_control = None;
                 self.target_odometry = Some(self.thruster_odometry + dv);
                 self.target_pos = None;
                 self.target_vel = None;
+            }
+            Instruction::ManualControl(ctrl) => {
+                self.manual_control = Some(ctrl);
+                self.target_angle = None;
+                self.target_vel = None;
+                self.target_pos = None;
+                self.target_odometry = None;
             }
             e => {
                 error!("Bad instruction: {e:?}");
@@ -155,7 +171,9 @@ impl Computer {
             return;
         };
 
-        if let Some(target_odometry) = self.target_odometry {
+        if let Some(ctrl) = self.manual_control {
+            self.vehicle_control = ctrl;
+        } else if let Some(target_odometry) = self.target_odometry {
             let delta = target_odometry - self.thruster_odometry;
             self.do_velocity_navigation(info, info.vel.tr() + delta);
         } else if let Some(desired_vel) = self.target_vel {

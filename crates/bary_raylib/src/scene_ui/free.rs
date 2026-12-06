@@ -36,22 +36,14 @@ pub fn make_free_flying_ui(ui: &mut UiBuilder, free: &FreeFlying, world: &World,
     ui.button(UiMessage::SimSpeed(1000), "Sim 1000x");
 
     if let Some(loc) = free.selected_vehicles.first()
-        && let Some(grid) = world.grids.get(loc.grid_id) {
-            let msg = UiMessage::Navigate(Scene::Editor(loc.grid_id));
-            ui.sep();
-            ui.text(grid.name.clone());
-            ui.button(msg, "Open Ship Editor");
+        && let Some(grid) = world.grids.get(loc.grid_id)
+    {
+        ui.sep();
 
-            ui.sep();
-
-            ui.button(Scene::Pilot(loc.grid_id), "Pilot Ship");
-
-            ui.sep();
-
-            if let Some(cpu_id) = grid.computers.first() {
-                get_part_info_modal(ui, *cpu_id, world, assets, None);
-            }
+        if let Some(cpu_id) = grid.computers.first() {
+            get_part_info_modal(ui, *cpu_id, world, assets, None);
         }
+    }
 
     ui.end_window();
 

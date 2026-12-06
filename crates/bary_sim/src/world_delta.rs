@@ -93,4 +93,6 @@ pub enum WorldDelta {
     DespawnPlayer(Ent),
     ConnectPlayer(Ent),
     DisconnectPlayer(Ent),
+    TogglePlayerPilotingState(Ent),
+    TogglePlayerAttachedState(Ent),
 }

@@ -373,6 +373,7 @@ pub fn post_simulation_update(
     world: &World,
     client: &mut ClientSpecificInfo,
     is_terminal_focused: bool,
+    is_on_gui: bool,
 ) -> Sender<WorldDelta> {
     client.chat.drop_old_messages();
 
@@ -407,7 +408,7 @@ pub fn post_simulation_update(
             animate_camera_towards_target(&fly.target_camera, &mut fly.camera);
         }
         SceneGraph::Editor(editor) => {
-            editor.update(&client.input, world, &mut deltas);
+            editor.update(&client.input, world,is_on_gui, &mut deltas);
 
             if !is_terminal_focused {
                 camera_zooms_with_plus_minus(&client.input, &mut editor.target_camera);

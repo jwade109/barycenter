@@ -202,11 +202,6 @@ impl Blueprint {
         self.pipes.iter()
     }
 
-    pub fn bounding_radius(&self) -> f64 {
-        // BIG TODO
-        50.0
-    }
-
     pub fn part_count(&self) -> usize {
         self.parts.len()
     }

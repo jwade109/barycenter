@@ -4,7 +4,7 @@ use bary_ipc::{
     ServerResponse, ServerTelemetry,
 };
 use bary_server::WorldDownloader;
-use bary_sim::{Sender, World, WorldDelta, apply_delta, update_world};
+use bary_sim::{PlayerPosition, Sender, World, WorldDelta, apply_delta, update_world};
 use eframe::egui;
 use egui::{Id, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, Style, TabViewer};
@@ -346,10 +346,12 @@ impl App {
             self.comparator.update_local(&self.world);
 
             for (id, player) in self.world.players.iter() {
-                let name = format!("player_{}_{}", id, player.username);
-                let x = player.pos.tr().x;
-                let y = player.pos.tr().y;
-                self.pos.add(&name, x, y);
+                if let PlayerPosition::Free { pos, .. } = &player.pos {
+                    let name = format!("player_{}_{}", id, player.username);
+                    let x = pos.tr().x;
+                    let y = pos.tr().y;
+                    self.pos.add(&name, x, y);
+                }
             }
         }
     }

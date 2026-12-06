@@ -167,7 +167,7 @@ impl<T: UiMsg> Node<T> {
                 enabled_color: [0.6, 0.3, 0.0, 0.8],
                 disabled_color: [0.2, 0.2, 0.2, 0.8],
                 text_justify: TextJustify::Center,
-                font_size: 12.0,
+                font_size: 16.0,
             },
             path: IdSalt(0),
             id_salt: id_salt.into(),

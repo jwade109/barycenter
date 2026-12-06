@@ -24,7 +24,8 @@ pub fn load_names_from_file(
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     Ok(std::fs::read_to_string(filename)?
         .lines()
-        .filter(|&s| (!s.is_empty())).map(|s| s.to_string())
+        .filter(|&s| (!s.is_empty()))
+        .map(|s| s.to_string())
         .collect())
 }
 
@@ -307,14 +308,12 @@ pub fn insert_part(
         let cpu = Computer::new(proto_id);
         world.computers.spawn(part_id, cpu);
         grid.computers.insert(part_id);
+
+        let light_idx = world.lights.len();
+        let light = Light::new(light_idx as u32);
+        world.lights.spawn(part_id, light);
+        grid.lights.insert(part_id);
     }
-    if let Some(data) = &proto.thruster_data
-        && data.is_rcs {
-            let light_idx = world.lights.len();
-            let light = Light::new(light_idx as u32);
-            world.lights.spawn(part_id, light);
-            grid.lights.insert(part_id);
-        }
     if let Some(debug) = &proto.debug_portal_data {
         let portal = DebugPortal::from_proto(*debug);
         world.debug_portals.spawn(part_id, portal);
@@ -931,6 +930,7 @@ pub fn update_world(world: &mut World) -> WorldUpdate {
         VehicleGrid::propagate_gravity(world);
         VehicleGrid::handle_collisions(world);
         sys_report_acceleration_to_cpus(world);
+        Thruster::update_all(world);
     }
 
     {
@@ -1436,23 +1436,22 @@ fn sys_update_transmissions(world: &mut World, events: &mut Sender<SimulationEve
 
             let p = grid.particle_location.tr();
             let d = tr.origin().distance(p);
-            if inner <= d && d < outer
-                && !tr.is_response() {
-                    let rt = ReceivedTransmission {
-                        original: tr.clone(),
-                        received_location: p,
-                        received_by: *grid_id,
-                    };
+            if inner <= d && d < outer && !tr.is_response() {
+                let rt = ReceivedTransmission {
+                    original: tr.clone(),
+                    received_location: p,
+                    received_by: *grid_id,
+                };
 
-                    let event = SimulationEvent::Transmission(rt);
-                    events.send(event);
+                let event = SimulationEvent::Transmission(rt);
+                events.send(event);
 
-                    let new_tr = RadioTransmission::new(p)
-                        .with_range(10000.0)
-                        .with_source(*grid_id)
-                        .with_contents(TransmissionContents::Response);
-                    new_transmissions.send(new_tr);
-                }
+                let new_tr = RadioTransmission::new(p)
+                    .with_range(10000.0)
+                    .with_source(*grid_id)
+                    .with_contents(TransmissionContents::Response);
+                new_transmissions.send(new_tr);
+            }
         }
 
         true
