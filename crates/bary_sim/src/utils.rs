@@ -38,7 +38,7 @@ pub fn spawn_empty_grid_c(
     let name = name.into();
     debug!("Spawning empty grid with name {}", name);
     let grid = VehicleGrid::with_name(name, None);
-    let id = spawner.spawn();
+    let id = spawner.get_and_increment();
     grids.spawn(id, grid);
     id
 }
@@ -272,12 +272,6 @@ pub fn insert_part(
     };
 
     let part_id = world.parts.spawn_new(part);
-
-    // let part_id = world.spawner.spawn();
-
-    grid.parts.insert(part_id);
-    // world.parts.spawn(part_id, part);
-
     grid.mark_occupied(instance.region, instance.layer(), part_id);
 
     if let Some(inv) = &proto.inventory_data {
@@ -452,7 +446,7 @@ pub fn split_grid_if_necessary(world: &mut World, grid_id: Ent) -> BaryResult<Ve
             world.grids.update(grid_id, r);
             ids.push(grid_id);
         } else {
-            let id = world.spawner.spawn();
+            let id = world.spawner.get_and_increment();
             for part_id in &r.parts {
                 if let Ok(part) = world.parts.try_get_mut(*part_id) {
                     part.grid_id = id;
@@ -874,7 +868,7 @@ pub fn insert_pipe_at_c(
         status: MachineStatus::Off,
     };
 
-    let id = spawner.spawn();
+    let id = spawner.get_and_increment();
     pipes.spawn(id, pipe);
 
     grid.pipes.insert(id);
@@ -1232,7 +1226,7 @@ pub fn spawn_grid_from_blueprint(
         grid_name, bp_id
     );
     let grid = VehicleGrid::with_name(grid_name, bp_id.cloned());
-    let grid_id = world.spawner.spawn();
+    let grid_id = world.spawner.get_and_increment();
     world.grids.spawn(grid_id, grid.clone());
     for (_id, instance) in bp.parts() {
         insert_part(grid_id, world, instance, false)?;
@@ -1473,7 +1467,7 @@ fn sys_update_transmissions(world: &mut World, events: &mut Sender<SimulationEve
     // }
 
     for tr in new_transmissions.take() {
-        let id = world.spawner.spawn();
+        let id = world.spawner.get_and_increment();
         world.transmissions.spawn(id, tr);
     }
 }
@@ -1493,7 +1487,7 @@ mod tests {
 
         let parent_id = get_grid_by_name(&world.grids, "Bob").expect("Expected Bob's ID");
 
-        assert_eq!(parent_id, Ent(35));
+        assert_eq!(parent_id, Ent(0));
 
         let name = rename_grid(&mut world, parent_id, "Kathmandu");
 
@@ -1855,8 +1849,7 @@ mod tests {
             debug_portal_data: None,
         };
 
-        let proto_id = world.spawner.spawn();
-        world.prototypes.spawn(proto_id, proto.clone());
+        world.prototypes.spawn_new(proto.clone());
 
         let pl = GridRegion::new((-3, 2), Rotation::North, proto.dims);
         let instance = PartInstance::new("test-cargo", PartLayer::Internal, pl);
@@ -1933,7 +1926,7 @@ mod tests {
         let v0 = iter.next().unwrap();
         let v1 = iter.next().unwrap();
 
-        assert_eq!(*v0.0, Ent(34));
-        assert_eq!(*v1.0, Ent(35));
+        assert_eq!(*v0.0, Ent(0));
+        assert_eq!(*v1.0, Ent(1));
     }
 }

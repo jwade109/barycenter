@@ -161,6 +161,7 @@ impl VehicleGrid {
                     occ
                 });
         }
+        self.parts.insert(id);
         self.update_bounds();
     }
 

@@ -101,7 +101,6 @@ pub struct FrontEnd {
     pub sounds: SoundEffects,
     pub assets: Assets,
     pub keybinds: KeybindsSet,
-    pub spawner: EntitySpawner,
     pub transmissions: Components<ReceivedTransmission>,
     pub animations: Components<AppearingText>,
     pub input_timer: WallTimer,
@@ -130,7 +129,6 @@ impl FrontEnd {
             show_debug_text: false,
             show_keybinds: false,
             sounds: SoundEffects::new(),
-            spawner,
             transmissions: Components::default(),
             animations,
             assets,
@@ -260,9 +258,8 @@ impl FrontEnd {
     }
 
     pub fn spawn_animation(&mut self, anim: impl Into<String>, is_debug: bool) {
-        let id = self.spawner.spawn();
         let anim = AppearingText::new(anim.into(), self.assets.ui_font(), is_debug);
-        self.animations.spawn(id, anim);
+        self.animations.spawn_new(anim);
     }
 
     pub fn go_to_world(&mut self) {

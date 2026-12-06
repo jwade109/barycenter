@@ -182,8 +182,7 @@ impl WorldBuilder {
             let parts = load_parts_from_dir(&parts_dir).expect("Parts dir");
 
             for part in parts.values() {
-                let id = world.spawner.spawn();
-                world.prototypes.spawn(id, part.clone());
+                world.prototypes.spawn_new(part.clone());
             }
 
             parts
@@ -201,7 +200,6 @@ impl WorldBuilder {
             match cmd {
                 WorldBuilderCommand::LoadBlueprint(bpid) => {
                     if let Some(assets_dir) = self.assets_dir.as_ref() {
-                        let id = world.spawner.spawn();
                         if let Ok(bp) = load_blueprint(&bpid, assets_dir, &parts) {
                             let bp = NamedBlueprint {
                                 id: bpid,
@@ -213,7 +211,7 @@ impl WorldBuilder {
                                 bp.id.1,
                                 bp.blueprint.part_count()
                             );
-                            world.blueprints.spawn(id, bp);
+                            world.blueprints.spawn_new(bp);
                         }
                     }
                 }

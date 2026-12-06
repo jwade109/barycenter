@@ -31,7 +31,7 @@ pub struct Player {
 
 impl Player {
     pub fn spawn(world: &mut World, username: String, pos: Isometry2d, vel: Isometry2d) -> Ent {
-        let id = world.spawner.spawn();
+        let id = world.spawner.get_and_increment();
         let player = Player {
             is_connected: true,
             username,

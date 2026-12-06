@@ -35,10 +35,7 @@ pub fn spawn_planet(
         parent,
     };
 
-    let id = world.spawner.spawn();
-    world.planets.spawn(id, planet);
-
-    id
+    world.planets.spawn_new(planet)
 }
 
 #[cfg(test)]

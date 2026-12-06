@@ -17,7 +17,7 @@ impl Default for EntitySpawner {
 }
 
 impl EntitySpawner {
-    pub fn spawn(&mut self) -> Ent {
+    pub fn get_and_increment(&mut self) -> Ent {
         let ret = self.next_id;
         self.next_id.0 += 1;
         ret
@@ -54,7 +54,7 @@ impl<E> Components<E> {
     }
 
     pub fn spawn_new(&mut self, e: E) -> Ent {
-        let id = self.id.spawn();
+        let id = self.id.get_and_increment();
         self.values.insert(id, e);
         id
     }

@@ -302,12 +302,11 @@ impl GameApp {
     }
 
     fn on_sim_event(&mut self, sim: SimulationEvent) {
-        let id = self.frontend.spawner.spawn();
         info!("Got sim event: {sim:?}");
         match sim {
             SimulationEvent::Transmission(rt) => {
                 let msg = format!("TR: {} {:?}", rt.received_by, rt.original.contents());
-                self.frontend.transmissions.spawn(id, rt);
+                self.frontend.transmissions.spawn_new(rt);
                 self.frontend.spawn_animation(msg, true)
             }
             SimulationEvent::Piloting(id, username) => {

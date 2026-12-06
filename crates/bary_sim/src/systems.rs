@@ -410,7 +410,7 @@ mod tests {
         let proto = world.prototypes.try_get(proto_id).unwrap();
         let dims = proto.dims;
 
-        assert_eq!(proto_id, initial_id - 16);
+        assert_eq!(proto_id, Ent(19));
 
         let grid_id = spawn_grid_with_random_name(&mut world, "pollux").unwrap();
 
@@ -847,8 +847,7 @@ mod tests {
 
         let dims = proto.dims;
 
-        let proto_id = world.spawner.spawn();
-        world.prototypes.spawn(proto_id, proto);
+        world.prototypes.spawn_new(proto);
 
         let region = GridRegion::new((0, 0), Rotation::East, dims);
 
