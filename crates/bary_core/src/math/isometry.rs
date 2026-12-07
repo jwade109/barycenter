@@ -97,6 +97,16 @@ impl std::ops::Add for Isometry2d {
     }
 }
 
+impl std::ops::Sub for Isometry2d {
+    type Output = Self;
+    fn sub(self, rhs: Self) -> Self::Output {
+        Self::new(
+            self.translation - rhs.translation,
+            self.rotation - rhs.rotation,
+        )
+    }
+}
+
 impl std::ops::AddAssign for Isometry2d {
     fn add_assign(&mut self, rhs: Self) {
         *self = *self + rhs;

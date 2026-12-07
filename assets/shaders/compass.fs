@@ -3,6 +3,10 @@
 uniform vec2 _resolution = vec2(1200, 800);
 uniform float _current_time = 0.3;
 uniform vec2 _mouse_pos = vec2(400, 500);
+uniform vec2 _center = vec2(500, 500);
+uniform float _radius = 300;
+uniform float _heading = 52 * 3.14159 / 180;
+uniform float _direction_of_travel = 0.0;
 
 float sdArc(in vec2 p, in vec2 sc, in float ra, float rb) {
     // sc is the sin/cos of the arc's aperture
@@ -46,9 +50,15 @@ vec2 angle2vec(float angle) {
     return vec2(cos(angle), sin(angle));
 }
 
-void main() {
+// float angular_bar(vec2 p, float r, float t, float a) {
+//     a = a / 2;
+//     p = rot2d(-a) * p;
+//     float th = 15;
+//     vec2 cs = vec2(cos(a), sin(a));
+//     return sdRing(p, cs, r, t);
+// }
 
-    vec2 center = _resolution / 2;
+void main() {
 
     vec2 uv = gl_FragCoord.xy / _resolution;
     uv.y = -uv.y;
@@ -56,81 +66,77 @@ void main() {
     // normalized pixel coordinates
     vec2 p = (2.0 * gl_FragCoord.xy - _resolution.xy) / min(_resolution.x, _resolution.y);
 
-    p = (gl_FragCoord.xy - center) * 1.0;
+    p = (gl_FragCoord.xy - _center);
 
-    float sdf = 9999999;
-    float t_start = pow(sin(_current_time / 3), 2);
-    const float th = 15;
+    float radius = max(_radius, 250);
 
-    float triangle_width = 20;
-    float triangle_height = 25;
+    float major_tick_length = radius / 25;
+    float minor_tick_length = radius / 500;
 
-    for(int i = 0; i < 6; ++i) {
-        float t = pow(t_start, (i + 1.0) / 3);
-        float a = t * 3.14159 * 5;
-        vec2 cs = vec2(cos(a), sin(a));
-        float ra = 20 + 24 * i;
-        float d = sdRing(p, cs, ra, th);
-        sdf = min(d, sdf);
-    }
+    float triangle_width = radius / 26;
+    float triangle_height = radius / 22;
 
-    for(int i = 0; i < 36; ++i) {
-        float a = i * 3.1415926 * 2 / 36 + _current_time / 30;
-        vec2 p1 = angle2vec(a) * 510;
-        vec2 p2 = angle2vec(a) * 540;
-
-        float d = sdSegment(p, p1, p2) - 4;
-        sdf = min(sdf, d);
-    }
-
+    // tick marks
     {
-        float d = sdCircle(p, 525, 2);
-        sdf = min(sdf, d);
-    }
+        int n_major_ticks = 12;
+        float radians_per_major_tick = 360.0 / n_major_ticks * 3.14159 / 180;
 
-    {
+        int n_minor_ticks = n_major_ticks * 4;
+        float radians_per_minor_tick = 360.0 / n_minor_ticks * 3.14159 / 180;
+
+        float sdf = 9999999;
+
+        for(int i = 0; i < n_minor_ticks; ++i) {
+            float a = i * radians_per_minor_tick;
+            float offset = -_heading;
+            a += offset;
+            vec2 p1 = angle2vec(a) * (radius - minor_tick_length / 2);
+            vec2 p2 = angle2vec(a) * (radius + minor_tick_length / 2);
+
+            float d = sdSegment(p, p1, p2) - 2;
+            sdf = min(sdf, d);
+        }
+
+        for(int i = 0; i < n_major_ticks; ++i) {
+            float a = i * radians_per_major_tick;
+            float offset = -_heading;
+            a += offset;
+            vec2 p1 = angle2vec(a) * (radius - major_tick_length / 2);
+            vec2 p2 = angle2vec(a) * (radius + major_tick_length / 2);
+
+            float d = sdSegment(p, p1, p2) - 2;
+            sdf = min(sdf, d);
+        }
+
         float w = 1.0 - smoothstep(-2, 2, sdf);
-        float g = (1 - length(p) / 500) * 0.2;
-        float ss = smoothstep(500, 650, length(p));
-        ss = round(ss * 7) / 7;
-        float a = 0.6 - ss;
-
-        vec4 gc = vec4(g, g, g, a);
-        vec4 wc = vec4(w, w, w, w);
-
-        gl_FragColor.rgb = gc.rgb + wc.rgb;
-        gl_FragColor.a = max(gc.a, wc.a);
+        vec4 c = vec4(1);
+        gl_FragColor = mix(gl_FragColor, c, w);
     }
 
+    // north arrow
     {
-        vec2 p = vec2(0, 500) - p;
+        vec2 p = rot2d(-_heading) * p;
+        p = vec2(0, radius - major_tick_length) - p;
+        float d = sdTriangleIsosceles(p, vec2(triangle_width, triangle_height) / 1.4);
+        float r = smoothstep(1, -1, d);
+        gl_FragColor = mix(gl_FragColor, vec4(1, 1, 1, 1), r);
+    }
+
+    // current velocity arrow
+    {
+        vec2 p = rot2d(-_heading + _direction_of_travel) * p;
+        p = vec2(0, radius - major_tick_length) - p;
+        float d = sdTriangleIsosceles(p, vec2(triangle_width, triangle_height) / 1.4);
+        float r = smoothstep(1, -1, d);
+        gl_FragColor = mix(gl_FragColor, vec4(0, 1, 0, 1), r);
+    }
+
+    // current heading arrow
+    {
+        vec2 p = vec2(0, radius - major_tick_length) - p;
         float d = sdTriangleIsosceles(p, vec2(triangle_width, triangle_height));
-        float r = 0.8 * smoothstep(1, -1, d);
-        gl_FragColor.r += r;
+        float r = smoothstep(1, -1, d);
+        gl_FragColor = mix(gl_FragColor, vec4(1.0, 0.2, 0.2, 1.0), r);
     }
 
-    {
-        vec2 p = p * rot2d(_current_time / 2 + sin(_current_time) / 3 + sin(_current_time / 10) * 4);
-        p = vec2(0, 485) - p;
-        float d = sdTriangleIsosceles(p, vec2(triangle_width, triangle_height));
-        float g = 0.8 * smoothstep(1, -1, d);
-        gl_FragColor.g += g;
-    }
-
-    {
-        vec2 p = p * rot2d(2.1);
-        p = vec2(0, 485) - p;
-        float d = sdTriangleIsosceles(p, vec2(triangle_width, triangle_height));
-        float g = 0.8 * smoothstep(1, -1, d);
-        gl_FragColor.rg += g;
-    }
-
-    {
-        float dx = abs(gl_FragCoord.x - _mouse_pos.x);
-        float v1 = 1.0 - smoothstep(0, 1, dx);
-        gl_FragColor.rgba += vec4(v1 * 0.5);
-        float dy = abs(gl_FragCoord.y - _mouse_pos.y);
-        float v2 = 1.0 - smoothstep(0, 1, dy);
-        gl_FragColor.rgba += vec4(v2 * 0.5);
-    }
 }

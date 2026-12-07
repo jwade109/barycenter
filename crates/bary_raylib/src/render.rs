@@ -474,6 +474,8 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
     draw_lights_with_shaders(d, world, client, &camera);
 
+    draw_compass_shader(d, client, world, &camera);
+
     // draw_imgui(d, gui, assets);
 
     // draw_animation(d, assets);
@@ -481,6 +483,44 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
     // draw_item_menu(d, (300, 200).into());
 
     // draw_test_isos(&mut d)
+}
+
+fn draw_compass_shader(
+    d: &mut RaylibDrawHandle,
+    client: &mut FrontEnd,
+    world: &World,
+    camera: &Camera,
+) {
+    let grid_id = some_or_return!(get_piloted_ship(client, world));
+    let grid = ok_or_return!(world.grids.try_get(grid_id));
+
+    let shader = &mut client.assets.compass_shader;
+
+    set_standard_shader_values(d, 0, shader);
+
+    let center: [f32; 2] = [
+        d.get_render_width() as f32 / 2.0,
+        d.get_render_height() as f32 / 2.0,
+    ];
+
+    let heading: f32 = grid.particle_location.rotation as f32;
+    let radius: f32 = grid.bounding_radius() * camera.zoom * 1.3;
+    let dot: f32 = grid.velocity.tr().to_angle() as f32;
+
+    set_shader_value(shader, "_center", center);
+    set_shader_value(shader, "_radius", radius);
+    set_shader_value(shader, "_heading", heading);
+    set_shader_value(shader, "_direction_of_travel", dot);
+
+    let mut s = d.begin_shader_mode(shader);
+
+    s.draw_rectangle(
+        0,
+        0,
+        s.get_render_width(),
+        s.get_render_height(),
+        Color::WHITE,
+    );
 }
 
 fn draw_parts_under_players(d: &mut RaylibDrawHandle, world: &World) {
@@ -515,10 +555,10 @@ fn draw_parts_under_players(d: &mut RaylibDrawHandle, world: &World) {
 fn get_player_pos(player: &Player, grids: &Components<VehicleGrid>) -> Option<Isometry2d> {
     match player.pos {
         PlayerPosition::Free { pos, vel } => Some(pos),
-        PlayerPosition::Piloting(_) => None,
-        PlayerPosition::Attached(grid_id, offset) => {
+        PlayerPosition::Piloting(..) => None,
+        PlayerPosition::Attached { grid_id, pos, .. } => {
             let grid = grids.get(grid_id)?;
-            Some(grid.origin() * offset)
+            Some(grid.origin() * pos)
         }
     }
 }
@@ -842,7 +882,7 @@ fn get_piloted_ship(fr: &FrontEnd, world: &World) -> Option<Ent> {
         return None;
     };
 
-    if let PlayerPosition::Piloting(id) = &player.pos {
+    if let PlayerPosition::Piloting(id, ..) = &player.pos {
         Some(*id)
     } else {
         None
@@ -1707,6 +1747,20 @@ fn draw_thruster_plumes_shader(
     }
 }
 
+fn set_standard_shader_values(d: &mut RaylibDrawHandle, ticks: u64, shader: &mut Shader) {
+    let current_time: f32 = apparent_elapsed_time(ticks).as_secs_f32();
+    set_shader_value(shader, "_current_time", current_time);
+
+    let resolution = [d.get_render_width() as f32, d.get_render_height() as f32];
+    set_shader_value(shader, "_resolution", resolution);
+
+    let mouse_pos = [
+        d.get_mouse_x() as f32,
+        d.get_render_height() as f32 - d.get_mouse_y() as f32,
+    ];
+    set_shader_value(shader, "_mouse_pos", mouse_pos);
+}
+
 fn draw_thruster_shader(
     d: &mut RaylibDrawHandle,
     client: &mut FrontEnd,
@@ -1721,17 +1775,7 @@ fn draw_thruster_shader(
 
     let shader = &mut client.assets.thruster_shader;
 
-    let current_time: f32 = apparent_elapsed_time(ticks).as_secs_f32();
-    set_shader_value(shader, "_current_time", current_time);
-
-    let resolution = [d.get_render_width() as f32, d.get_render_height() as f32];
-    set_shader_value(shader, "_resolution", resolution);
-
-    let mouse_pos = [
-        d.get_mouse_x() as f32,
-        d.get_render_height() as f32 - d.get_mouse_y() as f32,
-    ];
-    set_shader_value(shader, "_mouse_pos", mouse_pos);
+    set_standard_shader_values(d, ticks, shader);
 
     let p = iso.translation.as_vec2();
     let r = iso.rotation as f32;
@@ -2211,7 +2255,7 @@ fn node_color<T: bary_ui::UiMsg>(node: &bary_ui::Node<T>) -> Color {
         NodeType::Image(_) => Color::YELLOW,
         NodeType::Spacer => bary_to_raylib(BColor::gray(50)),
         NodeType::Row(_) => bary_to_raylib(BColor::gray(20)).alpha(0.95),
-        NodeType::Column(_) => bary_to_raylib(BColor::gray(20)).alpha(0.95),
+        NodeType::Column(_) => bary_to_raylib(BColor::BLACK).alpha(0.9),
         NodeType::DragHandle(_) => bary_to_raylib(BColor::gray(60)),
         NodeType::ProgressBar(_) => Color::TEAL,
     }
@@ -2319,7 +2363,7 @@ fn draw_node(
             draw_ui_aabb(d, bar_aabb, color, true);
         }
         _ => {
-            // draw_ui_aabb(d, aabb, color, true);
+            draw_ui_aabb(d, aabb, color, true);
         }
     };
 }

@@ -1,4 +1,4 @@
-- !LoadBlueprint ["remora", 0]
+- !LoadBlueprint ["bellerophon", 0]
 
 - !SpawnPlanet
     name: Lado
@@ -11,7 +11,7 @@
     radius: 10000
     mass: 300000000000000000
 
-- !SpawnShip [["remora", 0], "Remy", { translation: [12000, 5], rotation: 0.0 }]
+- !SpawnShip [["bellerophon", 0], "Barry", { translation: [12000, 5], rotation: 0.0 }]
 - !SetVelocity { translation: [0, 45], rotation: 0.02 }
 
 - !SpawnPlayer

@@ -18,6 +18,7 @@ pub struct Assets {
     pub thruster_shader: Shader,
     pub bloom_shader: Shader,
     pub circle_shader: Shader,
+    pub compass_shader: Shader,
 
     pub part_textures: BTreeMap<String, Texture2D>,
     pub __animation: MaybeTexture,
@@ -59,6 +60,7 @@ impl Assets {
         let thruster_shader = load_fragment_shader(raylib, "assets/shaders/thruster_plume.fs");
         let bloom_shader = load_fragment_shader(raylib, "assets/shaders/bloom.fs");
         let circle_shader = load_fragment_shader(raylib, "assets/shaders/circle.fs");
+        let compass_shader = load_fragment_shader(raylib, "assets/shaders/compass.fs");
 
         let terrain_spritesheet = raylib
             .handle
@@ -83,6 +85,7 @@ impl Assets {
             thruster_shader,
             bloom_shader,
             circle_shader,
+            compass_shader,
             part_textures,
             __animation: None,
             terrain_spritesheet,
