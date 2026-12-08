@@ -356,7 +356,8 @@ fn draw_orbits(d: &mut RaylibDrawHandle, world: &World) {
         let planet = some_or_continue!(world.planets.get(parent_id));
         let pos = grid.particle_location.tr() - planet.pos.tr();
         let vel = grid.velocity.tr() - planet.vel.tr();
-        if let Some(orbit) = SparseOrbit::from_pv((pos, vel), planet.body, Nanotime::zero()) {
+
+        if let Some(orbit) = grid.orbit {
             draw_orbit(d, planet.pos.tr(), &orbit, Color::ORANGE);
         }
     }
@@ -924,15 +925,19 @@ pub fn draw_selected_grid_info(d: &mut RaylibDrawHandle, client: &FrontEnd, worl
         Some(format!("PARTS     {:.1} TONS", tons,)),
         Some(format!("ORBIT     {orbital_label}")),
         Some(String::new()),
-        Some(format!("      {:>9}{:>9}{:>9}", "X", "Y", "Z")),
-        Some(format!("POS   {:>9.1}{:>9.1}{:>9}", p.x, p.y, "--")),
-        Some(format!("VEL   {:>9.1}{:>9.1}{:>9}", v.x, v.y, "--")),
-        Some(format!("ACC   {:>9.1}{:>9.1}{:>9}", a.x, a.y, "--")),
+        Some(format!("      {:>9}{:>9}", "X", "Y")),
+        Some(format!("POS   {:>9.1}{:>9.1}", p.x, p.y)),
+        Some(format!("VEL   {:>9.1}{:>9.1}", v.x, v.y)),
+        Some(format!("ACC   {:>9.1}{:>9.1}", a.x, a.y)),
         Some(format!("ROT   {:>9.1}", r)),
-        Some(String::new()),
-        Some("Press E to enter Ship Editor".into()),
-        Some("Press V to toggle map view".into()),
     ];
+
+    if let Some(orbit) = grid.orbit {
+        labels.push(Some("".into()));
+        let rp = orbit.periapsis_r();
+        let ra = orbit.apoapsis_r();
+        labels.push(Some(format!("OBT   {:>9.1}{:>9.1}", rp, ra)));
+    }
 
     let font = client.assets.ui_font();
     let mut y = 400.0;

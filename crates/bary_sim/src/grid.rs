@@ -1,4 +1,5 @@
 use bary_core::prelude::*;
+use bary_orbital::SparseOrbit;
 use bary_parts::*;
 use early_returns::some_or_continue;
 use log::warn;
@@ -32,6 +33,8 @@ pub struct VehicleGrid {
 
     pub transmission_inbox: VecDeque<RadioTransmission>,
     pub controlled_by: Option<String>,
+
+    pub orbit: Option<SparseOrbit>,
 }
 
 impl VehicleGrid {
@@ -80,6 +83,7 @@ impl VehicleGrid {
             orbital_parent: None,
             transmission_inbox: VecDeque::new(),
             controlled_by: None,
+            orbit: None,
         }
     }
 
@@ -231,6 +235,13 @@ impl VehicleGrid {
             let v = grid.particle_location.translation - planet.pos.translation;
             let accel = planet.gravity(v);
             grid.velocity.translation += accel * NOMINAL_DT;
+
+            let pos = grid.particle_location.tr() - planet.pos.tr();
+            let vel = grid.velocity.tr() - planet.vel.tr();
+
+            if let Some(orbit) = SparseOrbit::from_pv((pos, vel), planet.body, Nanotime::zero()) {
+                grid.orbit = Some(orbit);
+            }
         }
     }
 

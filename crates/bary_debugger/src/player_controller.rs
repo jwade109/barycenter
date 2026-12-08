@@ -90,11 +90,11 @@ impl PlayerController {
         for (id, player) in world.players.iter() {
             let pos = match &player.pos {
                 PlayerPosition::Free { pos, .. } => distance_str_v(pos.tr()),
-                PlayerPosition::Piloting(id) => {
+                PlayerPosition::Piloting(id, _) => {
                     format!("Piloting {id}")
                 }
-                PlayerPosition::Attached(id, offset) => {
-                    format!("Attached to {id} (offset {:0.1}", offset.tr())
+                PlayerPosition::Attached { grid_id, pos, .. } => {
+                    format!("Attached to {grid_id} (offset {:0.1}", pos.tr())
                 }
             };
 
