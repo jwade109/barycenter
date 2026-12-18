@@ -76,6 +76,8 @@ void main() {
     float triangle_width = radius / 26;
     float triangle_height = radius / 22;
 
+    gl_FragColor = vec4(0, 0, 0, 0);
+
     // tick marks
     {
         int n_major_ticks = 12;
@@ -138,5 +140,4 @@ void main() {
         float r = smoothstep(1, -1, d);
         gl_FragColor = mix(gl_FragColor, vec4(1.0, 0.2, 0.2, 1.0), r);
     }
-
 }
