@@ -891,7 +891,7 @@ pub(crate) fn time_warp(world: &mut World, nanotime: Nanotime) {
     }
 }
 
-pub fn update_world(world: &mut World) -> WorldUpdate {
+pub(crate) fn update_world(world: &mut World) -> WorldUpdate {
     let mut events = Sender::new();
 
     world.ticks += 1;

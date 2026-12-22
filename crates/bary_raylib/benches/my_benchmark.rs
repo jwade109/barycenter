@@ -1,11 +1,11 @@
-use bary_sim::*;
+use bary_sim::{WorldDelta::PhysicsTick, *};
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 
 fn run_for_one_hour(world: &mut World) {
     let ticks = TICKS_PER_SECOND * 3600;
     for _ in 0..ticks {
-        update_world(world);
+        apply_delta(world, PhysicsTick);
     }
 }
 
@@ -18,7 +18,7 @@ fn criterion_benchmark(c: &mut Criterion) {
         .build();
 
     c.bench_function("world_update_pollux", |b| {
-        b.iter(|| black_box(update_world(&mut world)))
+        b.iter(|| black_box(apply_delta(&mut world, PhysicsTick)))
     });
 
     c.bench_function("run_for_one_hour", |b| {
@@ -33,7 +33,7 @@ fn criterion_benchmark(c: &mut Criterion) {
         .build();
 
     c.bench_function("world_update_bellerophon", |b| {
-        b.iter(|| black_box(update_world(&mut world)))
+        b.iter(|| black_box(apply_delta(&mut world, PhysicsTick)))
     });
 }
 

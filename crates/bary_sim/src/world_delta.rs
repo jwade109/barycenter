@@ -95,4 +95,5 @@ pub enum WorldDelta {
     DisconnectPlayer(Ent),
     TogglePlayerPilotingState(Ent),
     TimeWarp(Nanotime),
+    PhysicsTick,
 }

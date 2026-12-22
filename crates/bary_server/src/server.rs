@@ -537,11 +537,11 @@ impl BaryServer {
 
         if self.transactions.is_empty() {
             for _ in 0..self.tick_rate {
-                let res = update_world(&mut self.world);
+                _ = apply_delta(&mut self.world, WorldDelta::PhysicsTick);
                 self.send_info_packets();
                 self.send_driver_packet();
 
-                for event in res.events.take() {
+                for event in self.world.events.drain() {
                     let msg = ServerResponse::Simulation(event);
                     self.node.broadcast(msg);
                 }

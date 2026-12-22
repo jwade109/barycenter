@@ -73,7 +73,7 @@ fn run_simulation(
     let mut ret = Vec::new();
 
     for _ in 0..ticks {
-        update_world(&mut world);
+        _ = apply_delta(&mut world, WorldDelta::PhysicsTick);
 
         if !ticks.is_multiple_of(ticks_per_epoch) {
             continue;

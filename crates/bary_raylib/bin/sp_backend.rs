@@ -85,8 +85,8 @@ impl Backend for SinglePlayerBackend {
     fn update(&mut self) -> Vec<BackendEvent> {
         if self.step_timer.tick() {
             for _ in 0..self.sim_speed {
-                let response = update_world(&mut self.world);
-                let events = response.events.take();
+                _ = apply_delta(&mut self.world, WorldDelta::PhysicsTick);
+                let events = self.world.events.drain();
                 if !events.is_empty() {
                     self.events.extend(
                         events

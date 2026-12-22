@@ -5,6 +5,12 @@ use log::*;
 
 pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
     debug!("Applying delta {:?} at tick {}", delta, world.ticks);
+    world.log.push_back(delta.clone());
+
+    if world.log.len() > 1000 {
+        world.log.pop_front();
+    }
+
     match delta {
         WorldDelta::ToggleTracking(grid_id) => {
             _ = toggle_tracking(world, grid_id);
@@ -240,6 +246,10 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
         }
         WorldDelta::TimeWarp(nanotime) => {
             time_warp(world, nanotime);
+            Ok(())
+        }
+        WorldDelta::PhysicsTick => {
+            update_world(world);
             Ok(())
         }
     }

@@ -14,8 +14,6 @@ pub fn debug_lines(
     fps: u32,
 ) {
     ui.window_at("debug_ui", Vec2::splat(20.0), |ui| {
-        let size = size_in_bytes(world);
-
         ui.text("Barycenter Client".to_string());
 
         let consist = is_world_consistent(world);
@@ -48,7 +46,6 @@ pub fn debug_lines(
         }
 
         ui.text(format!("FPS:       {}", fps));
-        ui.text(format!("Memory:    {:0.3} KB", size as f64 / 1000.0));
 
         if let Some(cam) = client.scene_graph.camera(world) {
             ui.text(format!(

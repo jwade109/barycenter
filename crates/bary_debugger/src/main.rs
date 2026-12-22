@@ -4,7 +4,7 @@ use bary_ipc::{
     ServerResponse, ServerTelemetry,
 };
 use bary_server::WorldDownloader;
-use bary_sim::{PlayerPosition, Sender, World, WorldDelta, apply_delta, update_world};
+use bary_sim::{PlayerPosition, Sender, World, WorldDelta, apply_delta};
 use eframe::egui;
 use egui::{Id, Ui, WidgetText};
 use egui_dock::{DockArea, DockState, NodeIndex, Style, TabViewer};
@@ -342,7 +342,7 @@ impl App {
         }
 
         while self.world.ticks < self.server_ticks {
-            update_world(&mut self.world);
+            _ = apply_delta(&mut self.world, WorldDelta::PhysicsTick);
             self.comparator.update_local(&self.world);
 
             for (id, player) in self.world.players.iter() {

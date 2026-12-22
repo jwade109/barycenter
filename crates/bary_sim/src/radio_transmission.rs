@@ -125,6 +125,10 @@ impl<T> Sender<T> {
     pub fn take(self) -> Vec<T> {
         self.messages
     }
+
+    pub fn drain(&mut self) -> Vec<T> {
+        self.messages.drain(..).collect()
+    }
 }
 
 impl<T> Default for Sender<T> {
