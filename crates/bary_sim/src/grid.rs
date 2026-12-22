@@ -6,7 +6,13 @@ use log::warn;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use crate::{NOMINAL_DT, RadioTransmission, World};
+use crate::{NOMINAL_DT, Planet, RadioTransmission, World};
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PropagatorType {
+    Numerical,
+    Keplerian,
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct VehicleGrid {
@@ -35,6 +41,8 @@ pub struct VehicleGrid {
     pub controlled_by: Option<String>,
 
     pub orbit: Option<SparseOrbit>,
+    pub(crate) propagator: PropagatorType,
+    pub(crate) orbit_delta: Nanotime,
 }
 
 impl VehicleGrid {
@@ -84,6 +92,8 @@ impl VehicleGrid {
             transmission_inbox: VecDeque::new(),
             controlled_by: None,
             orbit: None,
+            propagator: PropagatorType::Numerical,
+            orbit_delta: Nanotime::ZERO,
         }
     }
 
@@ -230,17 +240,45 @@ impl VehicleGrid {
 
     pub(crate) fn propagate_gravity(world: &mut World) {
         for grid in world.grids.values_mut() {
-            let planet_id = some_or_continue!(grid.orbital_parent);
-            let planet = some_or_continue!(world.planets.get(planet_id));
-            let v = grid.particle_location.translation - planet.pos.translation;
-            let accel = planet.gravity(v);
-            grid.velocity.translation += accel * NOMINAL_DT;
+            match grid.propagator {
+                PropagatorType::Keplerian => {
+                    let parent = grid.orbital_parent.unwrap();
+                    let parent = world.planets.get(parent).unwrap();
+                    let dt = Nanotime::millis(1000 / 50);
+                    grid.orbit_delta += dt;
+                    if let Some(orbit) = grid.orbit {
+                        match orbit.pv(grid.orbit_delta) {
+                            Ok(pv) => {
+                                grid.particle_location.translation =
+                                    pv.pos + parent.pos.translation;
+                                grid.velocity.translation = pv.vel + parent.vel.translation;
+                            }
+                            Err(uldata) => {
+                                log::error!("Failed to get orbit PV: {uldata:?}");
+                                grid.propagator = PropagatorType::Numerical;
+                            }
+                        }
+                    }
+                }
+                PropagatorType::Numerical => {
+                    let planet_id = some_or_continue!(grid.orbital_parent);
+                    let planet = some_or_continue!(world.planets.get(planet_id));
+                    let v = grid.particle_location.translation - planet.pos.translation;
+                    let accel = planet.gravity(v);
+                    grid.velocity.translation += accel * NOMINAL_DT;
 
-            let pos = grid.particle_location.tr() - planet.pos.tr();
-            let vel = grid.velocity.tr() - planet.vel.tr();
+                    let pos = grid.particle_location.tr() - planet.pos.tr();
+                    let vel = grid.velocity.tr() - planet.vel.tr();
 
-            if let Some(orbit) = SparseOrbit::from_pv((pos, vel), planet.body, Nanotime::zero()) {
-                grid.orbit = Some(orbit);
+                    if let Some(orbit) =
+                        SparseOrbit::from_pv((pos, vel), planet.body, Nanotime::zero())
+                    {
+                        grid.orbit_delta = Nanotime::ZERO;
+                        grid.orbit = Some(orbit);
+                        grid.propagator = PropagatorType::Keplerian;
+                        log::info!("Switching to keplerian propagator")
+                    }
+                }
             }
         }
     }
@@ -249,9 +287,20 @@ impl VehicleGrid {
         let mut collisions = Vec::new();
         // TODO(optimization) need a spatial data structure
         // for grids!
+
+        // note: keplerian propagators do not participate in collisions (yet)
+
         for (a_id, first) in world.grids.iter() {
+            if first.propagator == PropagatorType::Keplerian {
+                continue;
+            }
+
             for (b_id, second) in world.grids.iter() {
                 if b_id <= a_id {
+                    continue;
+                }
+
+                if second.propagator == PropagatorType::Keplerian {
                     continue;
                 }
 
@@ -318,6 +367,41 @@ impl VehicleGrid {
             world.pipes.despawn(id)?;
         }
         Ok(())
+    }
+
+    pub(crate) fn set_propagator(
+        world: &mut World,
+        grid_id: Ent,
+        propagator: PropagatorType,
+    ) -> BaryResult<()> {
+        let grid = world.grids.try_get_mut(grid_id)?;
+        grid.propagator = propagator;
+        Ok(())
+    }
+
+    pub(crate) fn time_warp(grid: &mut Self, planets: &Components<Planet>, delta_time: Nanotime) {
+        if grid.propagator != PropagatorType::Keplerian {
+            return;
+        }
+
+        let Some(orbit) = grid.orbit else {
+            return;
+        };
+        let Some(parent) = grid.orbital_parent else {
+            return;
+        };
+
+        let planet = planets.get(parent).unwrap();
+
+        grid.orbit_delta += delta_time;
+
+        let Ok(pv) = orbit.pv(grid.orbit_delta) else {
+            log::error!("Failed to propagate orbit");
+            return;
+        };
+
+        grid.particle_location.translation = pv.pos + planet.pos.translation;
+        grid.velocity.translation = pv.vel + planet.vel.translation;
     }
 }
 

@@ -305,6 +305,9 @@ impl BaryServer {
             ServerRequest::SimFaster => {
                 self.on_accept_set_sim_speed(client_id, self.tick_rate + 1);
             }
+            ServerRequest::ResetSimSpeed => {
+                self.on_accept_set_sim_speed(client_id, 1);
+            }
             ServerRequest::DownloadTable(table) => {
                 self.on_accept_table_dl_request(client_id, table);
             }
@@ -312,7 +315,9 @@ impl BaryServer {
                 self.on_accept_world_delta(client_id, delta);
             }
             ServerRequest::LoadSave(path) => {
-                self.load_world(path);
+                if let Err(e) = self.load_world(path) {
+                    self.nack(client_id, format!("Failed to load: {e}"));
+                }
             }
             ServerRequest::BeginWorldDownload => {
                 self.begin_async_world_download(client_id);
@@ -376,7 +381,7 @@ impl BaryServer {
         info!("Started async world download for {id}");
     }
 
-    pub fn load_world(&mut self, path: impl AsRef<Path>) {
+    pub fn load_world(&mut self, path: impl AsRef<Path>) -> Result<(), Box<dyn std::error::Error>> {
         let path = path.as_ref();
         match load_world(path) {
             Ok(world) => {
@@ -385,9 +390,11 @@ impl BaryServer {
                 self.tick_rate = 1;
                 info!("Loaded {}", path.display());
                 self.node.broadcast(ServerResponse::HaveNewSave);
+                Ok(())
             }
             Err(e) => {
                 error!("Failed to load world: {e}");
+                Err(e)
             }
         }
     }

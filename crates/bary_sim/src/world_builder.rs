@@ -34,6 +34,7 @@ enum WorldBuilderCommand {
     },
     LoadInstruction(TimedInstruction),
     SetAttitudePD(f64, f64),
+    PilotShip,
 }
 
 pub struct WorldBuilder {
@@ -170,6 +171,146 @@ impl WorldBuilder {
         self
     }
 
+    fn apply_command(
+        &mut self,
+        cmd: WorldBuilderCommand,
+        world: &mut World,
+        parts: &BTreeMap<String, PartPrototype>,
+    ) {
+        match cmd {
+            WorldBuilderCommand::LoadBlueprint(bpid) => {
+                if let Some(assets_dir) = self.assets_dir.as_ref() {
+                    if let Ok(bp) = load_blueprint(&bpid, assets_dir, &parts) {
+                        let bp = NamedBlueprint {
+                            id: bpid,
+                            blueprint: bp,
+                        };
+                        info!(
+                            "Loaded blueprint: {} v{} ({} parts)",
+                            bp.id.0,
+                            bp.id.1,
+                            bp.blueprint.part_count()
+                        );
+                        world.blueprints.spawn_new(bp);
+                    }
+                }
+            }
+            WorldBuilderCommand::SpawnShip(bp_id, name, iso) => {
+                let id = if name.is_empty() {
+                    spawn_grid_with_random_name(world, bp_id)
+                } else {
+                    spawn_grid_with_bp_id(world, &bp_id, &name)
+                };
+
+                match id {
+                    Ok(id) => {
+                        self.cursor_grid = Some(id);
+                        _ = set_grid_pose(world, id, iso);
+                        if let Some(planet_id) = self.cursor_planet {
+                            _ = set_as_orbital_parent(world, id, planet_id);
+                        }
+                    }
+                    Err(e) => {
+                        error!("Failed to spawn grid: {e:?}");
+                    }
+                }
+            }
+            WorldBuilderCommand::SpawnPart(name) => {
+                let delta = WorldDelta::SpawnPartInNewGrid(name);
+                _ = apply_delta(world, delta);
+            }
+            WorldBuilderCommand::SetVelocity(vel) => {
+                if let Some(id) = self.cursor_grid {
+                    _ = set_grid_vel(world, id, vel);
+                }
+            }
+            WorldBuilderCommand::ModifyWorld(delta) => {
+                _ = apply_delta(world, delta);
+            }
+            WorldBuilderCommand::InsertDebugSource(coord, item) => {
+                if let Some(grid_id) = self.cursor_grid {
+                    let delta = WorldDelta::InsertPart {
+                        grid_id,
+                        coord,
+                        rotation: Rotation::East,
+                        layer: PartLayer::Plumbing,
+                        name: "debug-source".to_string(),
+                    };
+                    _ = apply_delta(world, delta);
+                    let delta = WorldDelta::SetSourceItem {
+                        grid_id,
+                        coord,
+                        item,
+                    };
+                    _ = apply_delta(world, delta);
+                }
+            }
+            WorldBuilderCommand::InsertPipe(src, dst) => {
+                if let Some(grid_id) = self.cursor_grid {
+                    let delta = WorldDelta::InsertPipe { grid_id, src, dst };
+                    _ = apply_delta(world, delta);
+                }
+            }
+            WorldBuilderCommand::SetRecipe(coord, recipe) => {
+                if let Some(grid_id) = self.cursor_grid {
+                    let delta = WorldDelta::SetRecipe {
+                        grid_id,
+                        coord,
+                        recipe,
+                    };
+                    _ = apply_delta(world, delta);
+                }
+            }
+            WorldBuilderCommand::SpawnAsteroid(p, r, seed) => {
+                let delta = WorldDelta::SpawnAsteroid {
+                    iso: p,
+                    radius: r,
+                    seed,
+                };
+                _ = apply_delta(world, delta);
+            }
+            WorldBuilderCommand::SpawnPlayer { username, pos, vel } => {
+                let player_id = Player::spawn(world, username, pos, vel);
+                if let Some(id) = self.cursor_planet {
+                    _ = Player::set_orbital_parent(world, player_id, Some(id));
+                }
+                self.cursor_player = Some(player_id);
+            }
+            WorldBuilderCommand::SpawnPlanet {
+                name,
+                pos,
+                vel,
+                mass,
+                radius,
+            } => {
+                let id = spawn_planet(world, name, pos, vel, mass, radius, self.cursor_planet);
+                self.cursor_planet = Some(id);
+            }
+            WorldBuilderCommand::LoadInstruction(ti) => {
+                if let Some(grid_id) = self.cursor_grid {
+                    _ = enqueue_grid_instruction(world, grid_id, ti);
+                }
+            }
+            WorldBuilderCommand::SetAttitudePD(kp, kd) => {
+                if let Some(grid_id) = self.cursor_grid {
+                    let delta = WorldDelta::SetGridAttitudePD(grid_id, kp, kd);
+                    _ = apply_delta(world, delta);
+                }
+            }
+            WorldBuilderCommand::PilotShip => {
+                let Some(player_id) = self.cursor_player else {
+                    return;
+                };
+                let Some(grid_id) = self.cursor_grid else {
+                    return;
+                };
+                if let Err(e) = Player::pilot_grid_unconditionally(world, player_id, grid_id) {
+                    error!("Failed to toggle pilot state: {e}");
+                }
+            }
+        }
+    }
+
     pub fn build(mut self) -> World {
         let mut world = World::empty();
 
@@ -197,127 +338,7 @@ impl WorldBuilder {
         }
 
         for cmd in commands {
-            match cmd {
-                WorldBuilderCommand::LoadBlueprint(bpid) => {
-                    if let Some(assets_dir) = self.assets_dir.as_ref() {
-                        if let Ok(bp) = load_blueprint(&bpid, assets_dir, &parts) {
-                            let bp = NamedBlueprint {
-                                id: bpid,
-                                blueprint: bp,
-                            };
-                            info!(
-                                "Loaded blueprint: {} v{} ({} parts)",
-                                bp.id.0,
-                                bp.id.1,
-                                bp.blueprint.part_count()
-                            );
-                            world.blueprints.spawn_new(bp);
-                        }
-                    }
-                }
-                WorldBuilderCommand::SpawnShip(bp_id, name, iso) => {
-                    let id = if name.is_empty() {
-                        spawn_grid_with_random_name(&mut world, bp_id)
-                    } else {
-                        spawn_grid_with_bp_id(&mut world, &bp_id, &name)
-                    };
-
-                    match id {
-                        Ok(id) => {
-                            self.cursor_grid = Some(id);
-                            _ = set_grid_pose(&mut world, id, iso);
-                            if let Some(planet_id) = self.cursor_planet {
-                                _ = set_as_orbital_parent(&mut world, id, planet_id);
-                            }
-                        }
-                        Err(e) => {
-                            error!("Failed to spawn grid: {e:?}");
-                        }
-                    }
-                }
-                WorldBuilderCommand::SpawnPart(name) => {
-                    let delta = WorldDelta::SpawnPartInNewGrid(name);
-                    _ = apply_delta(&mut world, delta);
-                }
-                WorldBuilderCommand::SetVelocity(vel) => {
-                    if let Some(id) = self.cursor_grid {
-                        _ = set_grid_vel(&mut world, id, vel);
-                    }
-                }
-                WorldBuilderCommand::ModifyWorld(delta) => {
-                    _ = apply_delta(&mut world, delta);
-                }
-                WorldBuilderCommand::InsertDebugSource(coord, item) => {
-                    if let Some(grid_id) = self.cursor_grid {
-                        let delta = WorldDelta::InsertPart {
-                            grid_id,
-                            coord,
-                            rotation: Rotation::East,
-                            layer: PartLayer::Plumbing,
-                            name: "debug-source".to_string(),
-                        };
-                        _ = apply_delta(&mut world, delta);
-                        let delta = WorldDelta::SetSourceItem {
-                            grid_id,
-                            coord,
-                            item,
-                        };
-                        _ = apply_delta(&mut world, delta);
-                    }
-                }
-                WorldBuilderCommand::InsertPipe(src, dst) => {
-                    if let Some(grid_id) = self.cursor_grid {
-                        let delta = WorldDelta::InsertPipe { grid_id, src, dst };
-                        _ = apply_delta(&mut world, delta);
-                    }
-                }
-                WorldBuilderCommand::SetRecipe(coord, recipe) => {
-                    if let Some(grid_id) = self.cursor_grid {
-                        let delta = WorldDelta::SetRecipe {
-                            grid_id,
-                            coord,
-                            recipe,
-                        };
-                        _ = apply_delta(&mut world, delta);
-                    }
-                }
-                WorldBuilderCommand::SpawnAsteroid(p, r, seed) => {
-                    let delta = WorldDelta::SpawnAsteroid {
-                        iso: p,
-                        radius: r,
-                        seed,
-                    };
-                    _ = apply_delta(&mut world, delta);
-                }
-                WorldBuilderCommand::SpawnPlayer { username, pos, vel } => {
-                    let player_id = Player::spawn(&mut world, username, pos, vel);
-                    if let Some(id) = self.cursor_planet {
-                        _ = Player::set_orbital_parent(&mut world, player_id, Some(id));
-                    }
-                }
-                WorldBuilderCommand::SpawnPlanet {
-                    name,
-                    pos,
-                    vel,
-                    mass,
-                    radius,
-                } => {
-                    let id =
-                        spawn_planet(&mut world, name, pos, vel, mass, radius, self.cursor_planet);
-                    self.cursor_planet = Some(id);
-                }
-                WorldBuilderCommand::LoadInstruction(ti) => {
-                    if let Some(grid_id) = self.cursor_grid {
-                        _ = enqueue_grid_instruction(&mut world, grid_id, ti);
-                    }
-                }
-                WorldBuilderCommand::SetAttitudePD(kp, kd) => {
-                    if let Some(grid_id) = self.cursor_grid {
-                        let delta = WorldDelta::SetGridAttitudePD(grid_id, kp, kd);
-                        _ = apply_delta(&mut world, delta);
-                    }
-                }
-            }
+            self.apply_command(cmd, &mut world, &parts);
         }
 
         world

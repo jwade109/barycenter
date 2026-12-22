@@ -147,3 +147,8 @@ player_controller::sim_slower:
   primary: Comma
   secondary: []
   trigger: OnClick
+
+player_controller::cancel_time_accel:
+  primary: Slash
+  secondary: []
+  trigger: OnClick

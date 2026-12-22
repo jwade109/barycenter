@@ -17,6 +17,7 @@ pub enum ServerRequest {
     SetSimSpeed(u32),
     SimSlower,
     SimFaster,
+    ResetSimSpeed,
     Ack,
     Nack,
     /// request from the client for table blobs

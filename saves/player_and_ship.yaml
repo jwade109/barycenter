@@ -18,3 +18,5 @@
     username: "kim_mcbudget"
     pos: { translation: [12000, 0], rotation: 0.3 }
     vel: { translation: [0, 45], rotation: 0.3 }
+
+- !PilotShip

@@ -27,6 +27,8 @@ pub trait Backend {
 
     fn decrease_sim_speed(&mut self);
 
+    fn reset_sim_speed(&mut self);
+
     fn request_world_download(&mut self);
 
     fn network(&self) -> Option<&ClientNode>;

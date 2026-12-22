@@ -180,6 +180,10 @@ impl Backend for MultiplayerBackend {
         self.node.send(ServerRequest::SimFaster);
     }
 
+    fn reset_sim_speed(&mut self) {
+        self.node.send(ServerRequest::ResetSimSpeed);
+    }
+
     fn request_world_download(&mut self) {
         self.request_world_download();
     }

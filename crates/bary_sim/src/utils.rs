@@ -885,6 +885,12 @@ pub enum SimulationEvent {
     Piloting(String, Ent),
 }
 
+pub(crate) fn time_warp(world: &mut World, nanotime: Nanotime) {
+    for grid in world.grids.values_mut() {
+        VehicleGrid::time_warp(grid, &world.planets, nanotime);
+    }
+}
+
 pub fn update_world(world: &mut World) -> WorldUpdate {
     let mut events = Sender::new();
 

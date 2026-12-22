@@ -60,6 +60,10 @@ impl Backend for SinglePlayerBackend {
         }
     }
 
+    fn reset_sim_speed(&mut self) {
+        self.sim_speed = 1;
+    }
+
     fn increase_sim_speed(&mut self) {
         self.sim_speed += 1;
     }

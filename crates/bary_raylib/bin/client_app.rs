@@ -721,6 +721,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             app.backend.decrease_sim_speed();
         }
 
+        if app.frontend.is_satisfied("player_controller::cancel_time_accel") {
+            app.backend.reset_sim_speed();
+        }
+
         if app
             .frontend
             .is_satisfied("freecamera::enter_vehicle_editor")

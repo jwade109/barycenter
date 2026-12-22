@@ -936,7 +936,7 @@ pub fn draw_selected_grid_info(d: &mut RaylibDrawHandle, client: &FrontEnd, worl
         labels.push(Some("".into()));
         let rp = orbit.periapsis_r();
         let ra = orbit.apoapsis_r();
-        labels.push(Some(format!("OBT   {:>9.1}{:>9.1}", rp, ra)));
+        labels.push(Some(format!("OBT   {:>15.6}{:>15.6}", rp, ra)));
     }
 
     let font = client.assets.ui_font();

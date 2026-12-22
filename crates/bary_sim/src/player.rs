@@ -1,7 +1,7 @@
 use bary_core::prelude::*;
 use bary_orbital::VehicleControl;
 use early_returns::{ok_or_return, some_or_return};
-use log::error;
+use log::{error, info};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -339,6 +339,25 @@ impl Player {
             self.detach(grid, offset, vel);
         }
         Some(())
+    }
+
+    /// Places a player in the piloting state, commanding the given
+    /// grid, whether or not they are close enough to enter it.
+    /// Will nonetheless fail if the grid does not exist, or
+    /// if the given grid doesn't have at least one computer.
+    pub(crate) fn pilot_grid_unconditionally(
+        world: &mut World,
+        player_id: Ent,
+        grid_id: Ent,
+    ) -> BaryResult<()> {
+        let player = world.players.try_get_mut(player_id)?;
+        let grid = world.grids.try_get(grid_id)?;
+        info!("Set {} to pilot {}", player_id, grid_id);
+        if grid.computers.is_empty() {
+            return Err(BaryError::NoPrimaryComputer);
+        }
+        player.pos = PlayerPosition::Piloting(grid_id, Isometry2d::ZERO);
+        Ok(())
     }
 
     /// Attempts to pilot the nearby grid.
