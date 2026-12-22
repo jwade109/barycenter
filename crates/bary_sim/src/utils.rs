@@ -742,26 +742,6 @@ pub fn gridloc_pose(grids: &Components<VehicleGrid>, loc: GridLocation) -> BaryR
     Ok(grid.origin().offset(loc.coord.to_meters()))
 }
 
-pub fn despawn_grid(world: &mut World, grid_id: Ent) -> BaryResult<()> {
-    let grid = world.grids.despawn(grid_id)?;
-    for id in grid.parts {
-        world.parts.despawn(id)?;
-    }
-    for id in grid.thrusters {
-        world.thrusters.despawn(id)?;
-    }
-    for id in grid.computers {
-        world.computers.despawn(id)?;
-    }
-    for id in grid.lights {
-        world.lights.despawn(id)?;
-    }
-    for id in grid.pipes {
-        world.pipes.despawn(id)?;
-    }
-    Ok(())
-}
-
 pub fn sum_part_masses(
     grids: &Components<VehicleGrid>,
     parts: &Components<Part>,

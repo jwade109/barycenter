@@ -299,6 +299,26 @@ impl VehicleGrid {
             warn!("Collision: {col:?}");
         }
     }
+
+    pub(crate) fn despawn(world: &mut World, grid_id: Ent) -> BaryResult<()> {
+        let grid = world.grids.despawn(grid_id)?;
+        for id in grid.parts {
+            world.parts.despawn(id)?;
+        }
+        for id in grid.thrusters {
+            world.thrusters.despawn(id)?;
+        }
+        for id in grid.computers {
+            world.computers.despawn(id)?;
+        }
+        for id in grid.lights {
+            world.lights.despawn(id)?;
+        }
+        for id in grid.pipes {
+            world.pipes.despawn(id)?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

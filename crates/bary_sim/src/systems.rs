@@ -340,7 +340,7 @@ mod tests {
         assert_eq!(proto.part_name(), "cpu");
 
         // despawning should work, of course
-        let result = despawn_grid(&mut world, grid_id);
+        let result = VehicleGrid::despawn(&mut world, grid_id);
         assert_eq!(result, Ok(()));
 
         // now the world should be empty
@@ -351,7 +351,7 @@ mod tests {
         assert_eq!(world.lights.len(), 0);
 
         // doing this again should return an error
-        let result = despawn_grid(&mut world, grid_id);
+        let result = VehicleGrid::despawn(&mut world, grid_id);
 
         assert_eq!(result, Err(BaryError::EntityNotFound(grid_id)));
 

@@ -77,7 +77,7 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
             }
         }
         WorldDelta::DespawnGrid(grid_id) => {
-            despawn_grid(world, grid_id)?;
+            VehicleGrid::despawn(world, grid_id)?;
             Ok(())
         }
         WorldDelta::InsertPart {

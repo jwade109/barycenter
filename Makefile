@@ -1,4 +1,4 @@
-build:
+release:
 	cargo build --release
 
 local_server:
