@@ -951,7 +951,7 @@ pub fn draw_selected_grid_info(d: &mut RaylibDrawHandle, client: &FrontEnd, worl
         let Some(label) = label else {
             continue;
         };
-        let pos = Vector2::new(500.0, y);
+        let pos = Vector2::new(200.0, y);
         d.draw_text_ex(font.as_ref(), &label, pos, font_size, 0.0, Color::GRAY);
         y += font_size * 1.3;
     }
