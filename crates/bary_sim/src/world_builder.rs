@@ -29,8 +29,6 @@ enum WorldBuilderCommand {
     },
     SpawnPlayer {
         username: String,
-        pos: Isometry2d,
-        vel: Isometry2d,
     },
     LoadInstruction(TimedInstruction),
     SetAttitudePD(f64, f64),
@@ -156,16 +154,9 @@ impl WorldBuilder {
         self
     }
 
-    pub fn player(
-        mut self,
-        name: &str,
-        pos: impl Into<Isometry2d>,
-        vel: impl Into<Isometry2d>,
-    ) -> Self {
+    pub fn player(mut self, name: &str) -> Self {
         let cmd = WorldBuilderCommand::SpawnPlayer {
             username: name.to_string(),
-            pos: pos.into(),
-            vel: vel.into(),
         };
         self.commands.push(cmd);
         self
@@ -179,20 +170,20 @@ impl WorldBuilder {
     ) {
         match cmd {
             WorldBuilderCommand::LoadBlueprint(bpid) => {
-                if let Some(assets_dir) = self.assets_dir.as_ref() {
-                    if let Ok(bp) = load_blueprint(&bpid, assets_dir, &parts) {
-                        let bp = NamedBlueprint {
-                            id: bpid,
-                            blueprint: bp,
-                        };
-                        info!(
-                            "Loaded blueprint: {} v{} ({} parts)",
-                            bp.id.0,
-                            bp.id.1,
-                            bp.blueprint.part_count()
-                        );
-                        world.blueprints.spawn_new(bp);
-                    }
+                if let Some(assets_dir) = self.assets_dir.as_ref()
+                    && let Ok(bp) = load_blueprint(&bpid, assets_dir, parts)
+                {
+                    let bp = NamedBlueprint {
+                        id: bpid,
+                        blueprint: bp,
+                    };
+                    info!(
+                        "Loaded blueprint: {} v{} ({} parts)",
+                        bp.id.0,
+                        bp.id.1,
+                        bp.blueprint.part_count()
+                    );
+                    world.blueprints.spawn_new(bp);
                 }
             }
             WorldBuilderCommand::SpawnShip(bp_id, name, iso) => {
@@ -269,8 +260,8 @@ impl WorldBuilder {
                 };
                 _ = apply_delta(world, delta);
             }
-            WorldBuilderCommand::SpawnPlayer { username, pos, vel } => {
-                let player_id = Player::spawn(world, username, pos, vel);
+            WorldBuilderCommand::SpawnPlayer { username } => {
+                let player_id = Player::allocate(world, &username);
                 if let Some(id) = self.cursor_planet {
                     _ = Player::set_orbital_parent(world, player_id, Some(id));
                 }

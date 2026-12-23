@@ -192,8 +192,8 @@ impl Backend for MultiplayerBackend {
         Some(&self.node)
     }
 
-    fn username(&self) -> Option<&str> {
-        Some(&self.username)
+    fn username(&self) -> &String {
+        &self.username
     }
 
     fn update(&mut self) -> Vec<BackendEvent> {

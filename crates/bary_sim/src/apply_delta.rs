@@ -182,8 +182,8 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
             grid_set_waypoint_to_asteroid_center(world, grid_id, ast_id)?;
             Ok(())
         }
-        WorldDelta::SpawnPlayer(username, iso) => {
-            Player::spawn(world, username, iso, Isometry2d::ZERO);
+        WorldDelta::SpawnPlayer(username) => {
+            Player::allocate(world, &username);
             Ok(())
         }
         WorldDelta::SetPlayerControls(id, controls) => {

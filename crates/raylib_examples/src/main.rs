@@ -25,7 +25,7 @@
 use clap::Parser;
 use raylib::core::shaders::RaylibShader;
 use raylib::prelude::*;
-use std::time::{Instant, SystemTime};
+use std::time::SystemTime;
 
 pub struct ReloadableShader {
     path: String,

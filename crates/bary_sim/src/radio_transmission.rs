@@ -127,7 +127,7 @@ impl<T> Sender<T> {
     }
 
     pub fn drain(&mut self) -> Vec<T> {
-        self.messages.drain(..).collect()
+        std::mem::take(&mut self.messages)
     }
 }
 

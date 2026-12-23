@@ -461,9 +461,9 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
     draw_parts_under_players(&mut c, world);
 
-    draw_players(&mut c, world, client.alt_mode);
-
     drop(c);
+
+    draw_players(d, world, client, &camera);
 
     draw_grid_far_indicators(&world.grids, d, client, &raylib_camera, &client.assets);
 
@@ -564,22 +564,28 @@ fn get_player_pos(player: &Player, grids: &Components<VehicleGrid>) -> Option<Is
     }
 }
 
-fn draw_players(d: &mut RaylibDrawHandle, world: &World, alt_mode: bool) {
+fn draw_players(d: &mut RaylibDrawHandle, world: &World, frontend: &FrontEnd, camera: &Camera) {
     for (id, player) in world.players.iter() {
         let Some(iso) = get_player_pos(player, &world.grids) else {
             continue;
         };
 
+        let q = get_world_to_screen(camera, iso.translation, frontend.screen_dims);
+
+        let p = q.with_y(-q.y);
+
+        let r = 0.1 * camera.zoom;
+
         if player.is_connected {
-            fill_circle(d, iso.tr(), 0.2, Color::GRAY);
-            draw_isometry_axes(d, iso, "", DVec2::splat(0.6));
+            fill_circle(d, p, r, Color::GRAY);
+            draw_isometry_axes(d, q.into(), "", DVec2::splat(r as f64 * 3.0));
         } else {
-            draw_circle(d, iso.tr(), 0.2, Color::TEAL);
-            draw_circle(d, iso.tr(), 0.5, Color::BLUE);
+            draw_circle(d, p, r, Color::TEAL);
+            draw_circle(d, p, r * 0.3, Color::BLUE);
         }
-        if alt_mode {
+        if frontend.alt_mode {
             let text = format!("{} {} {:?}", id, player.username, player.controls);
-            draw_text(d, iso, &text, 0.2);
+            draw_text(d, p.into(), &text, 30.0);
         }
     }
 }
@@ -1240,9 +1246,8 @@ pub fn draw_grid_silhouette(
     grid_origin: Isometry2d,
     color: Color,
 ) {
-    for occ in grid.occupancy.keys() {
-        let coord = PartCoord::new(*occ);
-        draw_grid_coord(d, grid_origin, coord, color, true);
+    for occ in grid.occupied_cells() {
+        draw_grid_coord(d, grid_origin, occ, color, true);
     }
 }
 

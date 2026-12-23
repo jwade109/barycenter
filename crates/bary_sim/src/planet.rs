@@ -1,5 +1,5 @@
 use crate::World;
-use bary_core::prelude::{DVec2, Ent, Isometry2d};
+use bary_core::prelude::{Components, DVec2, Ent, Isometry2d};
 use bary_orbital::Body;
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +15,24 @@ pub struct Planet {
 impl Planet {
     pub fn gravity(&self, loc: DVec2) -> DVec2 {
         self.body.gravity(loc)
+    }
+
+    /// Finds the closest planet to the sample point.
+    /// TODO - uses the raw position field of the planet,
+    /// and does not consider orbital hierarchies.
+    pub fn nearest(planets: &Components<Planet>, p: DVec2) -> Option<Ent> {
+        let mut dist = f64::INFINITY;
+        let mut best = None;
+
+        for (id, planet) in planets.iter() {
+            let d = planet.pos.translation.distance(p);
+            if d < dist {
+                best = Some(*id);
+                dist = d;
+            }
+        }
+
+        best
     }
 }
 

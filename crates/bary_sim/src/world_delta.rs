@@ -88,7 +88,7 @@ pub enum WorldDelta {
     SetGridInstruction(Ent, TimedInstruction),
     SetGridAttitudePD(Ent, f64, f64),
     // player commands
-    SpawnPlayer(String, Isometry2d),
+    SpawnPlayer(String),
     SetPlayerControls(Ent, PlayerControls),
     DespawnPlayer(Ent),
     ConnectPlayer(Ent),

@@ -309,9 +309,13 @@ mod tests {
         let expected_grid_id = world.spawner.next();
 
         // spawn that vehicle using its blueprint
-        let grid_id =
-            spawn_grid_from_blueprint(&mut world, name.to_string(), Some(&name.into()), &bp)
-                .expect("Expected the grid ID");
+        let grid_id = VehicleGrid::spawn_grid_from_blueprint(
+            &mut world,
+            name.to_string(),
+            Some(&name.into()),
+            &bp,
+        )
+        .expect("Expected the grid ID");
 
         // this entity should be the same every time
         assert_eq!(grid_id, expected_grid_id);
@@ -1059,7 +1063,7 @@ mod tests {
         for y in 0..40 {
             let x = x + lower.x;
             let y = y + lower.y;
-            if let Some(occ) = grid.occupancy.get(&(x, y)) {
+            if let Some(occ) = grid.get_parts_at((x, y).into()) {
                 for (_, id) in occ.iter() {
                     parts.insert(id);
                 }
@@ -1178,7 +1182,7 @@ mod tests {
         for y in 0..40 {
             let x = x + lower.x;
             let y = y + lower.x;
-            if let Some(occ) = grid.occupancy.get(&(x, y)) {
+            if let Some(occ) = grid.get_parts_at((x, y).into()) {
                 for (_, id) in occ.iter() {
                     parts.insert(id);
                 }

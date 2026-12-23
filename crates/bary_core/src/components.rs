@@ -60,11 +60,14 @@ impl<E> Components<E> {
     }
 
     pub fn update(&mut self, id: Ent, e: E) {
-        assert!(self.values.contains_key(&id));
+        debug_assert!(self.values.contains_key(&id));
+
         self.values.insert(id, e);
     }
 
     pub fn despawn(&mut self, id: Ent) -> BaryResult<E> {
+        debug_assert!(self.has_entity(id));
+
         let e = self.values.remove(&id);
         if let Some(e) = e {
             Ok(e)

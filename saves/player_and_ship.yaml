@@ -12,15 +12,18 @@
     radius: 10000
     mass: 300000000000000000
 
-- !SpawnShip [["bellerophon", 0], "Barry", { translation: [12000, 5], rotation: 0.0 }]
+- !SpawnShip [["bellerophon", 0], "Barry", { translation: [12000, 0], rotation: 0.0 }]
 - !SetVelocity { translation: [0, 45], rotation: 0.02 }
 
-- !SpawnPlayer
-    username: "kim_mcbudget"
-    pos: { translation: [12000, 0], rotation: 0.3 }
-    vel: { translation: [0, 45], rotation: 0.3 }
+# - !SpawnPlayer
+#     username: "kim_mcbudget"
+#     pos: { translation: [12000, 0], rotation: 0.3 }
+#     vel: { translation: [0, 45], rotation: 0.3 }
 
-- !PilotShip
+# - !PilotShip
 
 - !SpawnShip [["pollux", 0], "Polly", { translation: [12000, 50], rotation: 0.0 }]
 - !SetVelocity { translation: [-0.1, 45], rotation: 0.00 }
+
+- !SpawnShip [["pollux", 0], "Polly", { translation: [12000, 100], rotation: 0.0 }]
+- !SetVelocity { translation: [-0.1, 45], rotation: 0.2 }

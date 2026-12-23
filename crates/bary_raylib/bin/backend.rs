@@ -33,7 +33,7 @@ pub trait Backend {
 
     fn network(&self) -> Option<&ClientNode>;
 
-    fn username(&self) -> Option<&str>;
+    fn username(&self) -> &String;
 
     fn allocated_player_id(&self) -> Option<Ent>;
 

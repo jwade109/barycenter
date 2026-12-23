@@ -2,11 +2,11 @@ use bary_core::prelude::*;
 use bary_orbital::SparseOrbit;
 use bary_parts::*;
 use early_returns::some_or_continue;
-use log::warn;
+use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use crate::{NOMINAL_DT, Planet, RadioTransmission, World};
+use crate::{NOMINAL_DT, Part, Planet, RadioTransmission, World, insert_part, insert_pipe_at_c};
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PropagatorType {
@@ -34,11 +34,11 @@ pub struct VehicleGrid {
     pub vehicle_bounds: (IVec2, IVec2),
 
     // TODO this is not tested in any way.
-    pub occupancy: BTreeMap<(i32, i32), PartOccupancy>,
+    occupancy: BTreeMap<(i32, i32), PartOccupancy>,
     pub orbital_parent: Option<Ent>,
 
-    pub transmission_inbox: VecDeque<RadioTransmission>,
-    pub controlled_by: Option<String>,
+    pub(crate) transmission_inbox: VecDeque<RadioTransmission>,
+    pub(crate) controlled_by: Option<String>,
 
     pub orbit: Option<SparseOrbit>,
     pub(crate) propagator: PropagatorType,
@@ -59,6 +59,14 @@ impl VehicleGrid {
             }
         }
         true
+    }
+
+    pub fn occupied_cells(&self) -> impl Iterator<Item = PartCoord> {
+        self.occupancy.keys().map(|k| (*k).into())
+    }
+
+    pub fn occupants(&self) -> impl Iterator<Item = &PartOccupancy> {
+        self.occupancy.values()
     }
 
     pub fn origin(&self) -> Isometry2d {
@@ -402,6 +410,91 @@ impl VehicleGrid {
 
         grid.particle_location.translation = pv.pos + planet.pos.translation;
         grid.velocity.translation = pv.vel + planet.vel.translation;
+    }
+
+    pub(crate) fn update_grid_physical_props(
+        grid: &mut VehicleGrid,
+        parts: &mut Components<Part>,
+    ) -> BaryResult<()> {
+        grid.occupancy.clear();
+        grid.update_bounds();
+
+        for part_id in grid.parts.clone() {
+            let part = parts.try_get_mut(part_id)?;
+            grid.mark_occupied(part.region, part.layer, part_id);
+        }
+
+        let old_com = grid.center_of_mass;
+
+        let (mass, com) = Self::get_physical_props(grid, parts)?;
+
+        let delta = com - old_com;
+
+        grid.particle_location.translation += rotate_f64(delta, grid.particle_location.rotation);
+        grid.parts_mass = mass;
+        grid.center_of_mass = com;
+
+        Ok(())
+    }
+
+    pub(crate) fn get_physical_props(
+        grid: &VehicleGrid,
+        parts: &Components<Part>,
+    ) -> BaryResult<(Mass, DVec2)> {
+        let mut total_mass = Mass::ZERO;
+        for part_id in &grid.parts {
+            let part = parts.try_get(*part_id)?;
+            total_mass += part.mass;
+        }
+        let mut com = DVec2::ZERO;
+        for part_id in &grid.parts {
+            let part = parts.try_get(*part_id)?;
+            let center = part.region.center_isometry();
+            let mass_portion = part.mass.to_kg_f64() / total_mass.to_kg_f64();
+            com += center.translation * mass_portion;
+        }
+        Ok((total_mass, com))
+    }
+
+    /// Spawns a grid according to the given blueprint.
+    pub fn spawn_grid_from_blueprint(
+        world: &mut World,
+        grid_name: impl Into<String>,
+        bp_id: Option<&BlueprintId>,
+        bp: &Blueprint,
+    ) -> BaryResult<Ent> {
+        let grid_name = grid_name.into();
+        info!(
+            "Spawning grid with name \"{}\" from blueprint {:?}",
+            grid_name, bp_id
+        );
+        let grid = VehicleGrid::with_name(grid_name, bp_id.cloned());
+        let grid_id = world.spawner.get_and_increment();
+        world.grids.spawn(grid_id, grid.clone());
+        for (_id, instance) in bp.parts() {
+            insert_part(grid_id, world, instance, false)?;
+        }
+
+        for (_id, pipe) in bp.pipes() {
+            if let Err(e) = insert_pipe_at_c(
+                grid_id,
+                pipe.start,
+                pipe.end,
+                &mut world.spawner,
+                &mut world.grids,
+                &world.parts,
+                &world.inventories,
+                &mut world.pipes,
+            ) {
+                error!("Failed to insert pipe: {:?}", e);
+            }
+        }
+
+        let grid = world.grids.try_get_mut(grid_id)?;
+
+        VehicleGrid::update_grid_physical_props(grid, &mut world.parts)?;
+
+        Ok(grid_id)
     }
 }
 

@@ -49,25 +49,6 @@ pub fn spawn_empty_grid(world: &mut World, name: impl Into<String>) -> Ent {
     spawn_empty_grid_c(&mut world.spawner, &mut world.grids, name)
 }
 
-pub fn get_grid_physical_props(
-    grid: &VehicleGrid,
-    parts: &Components<Part>,
-) -> BaryResult<(Mass, DVec2)> {
-    let mut total_mass = Mass::ZERO;
-    for part_id in &grid.parts {
-        let part = parts.try_get(*part_id)?;
-        total_mass += part.mass;
-    }
-    let mut com = DVec2::ZERO;
-    for part_id in &grid.parts {
-        let part = parts.try_get(*part_id)?;
-        let center = part.region.center_isometry();
-        let mass_portion = part.mass.to_kg_f64() / total_mass.to_kg_f64();
-        com += center.translation * mass_portion;
-    }
-    Ok((total_mass, com))
-}
-
 /// Sets the state of a given thruster.
 /// Does not modify the corresponding grid's acceleration,
 /// but returns the ID of the grid that the thruster belongs to.
@@ -83,33 +64,6 @@ pub fn get_top_part_at(world: &World, loc: GridLocation) -> BaryResult<Ent> {
     grid.get_parts_at(loc.coord)
         .and_then(|occ| occ.top())
         .ok_or(BaryError::NoPartsAt(loc.coord))
-}
-
-pub fn update_grid_physical_props(
-    grid: &mut VehicleGrid,
-    parts: &mut Components<Part>,
-) -> BaryResult<()> {
-    grid.occupancy.clear();
-    grid.update_bounds();
-
-    for part_id in grid.parts.clone() {
-        let part = parts.try_get_mut(part_id)?;
-        grid.mark_occupied(part.region, part.layer, part_id);
-    }
-
-    let old_com = grid.center_of_mass;
-
-    let (mass, com) = get_grid_physical_props(grid, parts)?;
-
-    let delta = com - old_com;
-
-    info!("Delta COM: {} - {} = {}", com, old_com, delta);
-
-    grid.particle_location.translation += rotate_f64(delta, grid.particle_location.rotation);
-    grid.parts_mass = mass;
-    grid.center_of_mass = com;
-
-    Ok(())
 }
 
 pub fn despawn_all_vehicles(world: &mut World) -> usize {
@@ -207,7 +161,7 @@ pub fn update_grid_physical_props_by_id(
     parts: &mut Components<Part>,
 ) -> BaryResult<()> {
     let grid = grids.try_get_mut(grid_id)?;
-    update_grid_physical_props(grid, parts)
+    VehicleGrid::update_grid_physical_props(grid, parts)
 }
 
 pub fn get_grid_physical_props_by_id(
@@ -216,7 +170,7 @@ pub fn get_grid_physical_props_by_id(
     parts: &Components<Part>,
 ) -> BaryResult<(Mass, DVec2)> {
     let grid = grids.try_get(grid_id)?;
-    get_grid_physical_props(grid, parts)
+    VehicleGrid::get_physical_props(grid, parts)
 }
 
 pub fn set_grid_pose(world: &mut World, grid_id: Ent, iso: Isometry2d) -> BaryResult<()> {
@@ -1196,48 +1150,7 @@ pub fn spawn_grid_with_bp_id(
     let bp = get_blueprint_by_id(&world.blueprints, bp_id)
         .ok_or(BaryError::BadBlueprint)?
         .clone();
-    spawn_grid_from_blueprint(world, grid_name, Some(bp_id), &bp)
-}
-
-/// Spawns a grid according to the given blueprint.
-pub fn spawn_grid_from_blueprint(
-    world: &mut World,
-    grid_name: impl Into<String>,
-    bp_id: Option<&BlueprintId>,
-    bp: &Blueprint,
-) -> BaryResult<Ent> {
-    let grid_name = grid_name.into();
-    info!(
-        "Spawning grid with name \"{}\" from blueprint {:?}",
-        grid_name, bp_id
-    );
-    let grid = VehicleGrid::with_name(grid_name, bp_id.cloned());
-    let grid_id = world.spawner.get_and_increment();
-    world.grids.spawn(grid_id, grid.clone());
-    for (_id, instance) in bp.parts() {
-        insert_part(grid_id, world, instance, false)?;
-    }
-
-    for (_id, pipe) in bp.pipes() {
-        if let Err(e) = insert_pipe_at_c(
-            grid_id,
-            pipe.start,
-            pipe.end,
-            &mut world.spawner,
-            &mut world.grids,
-            &world.parts,
-            &world.inventories,
-            &mut world.pipes,
-        ) {
-            error!("Failed to insert pipe: {:?}", e);
-        }
-    }
-
-    let grid = world.grids.try_get_mut(grid_id)?;
-
-    update_grid_physical_props(grid, &mut world.parts)?;
-
-    Ok(grid_id)
+    VehicleGrid::spawn_grid_from_blueprint(world, grid_name, Some(bp_id), &bp)
 }
 
 pub fn spawn_grid_with_random_name(
@@ -1370,7 +1283,7 @@ pub fn merge_grids(
     parent.lights.extend(child.lights);
     parent.pipes.extend(child.pipes);
 
-    update_grid_physical_props(parent, &mut world.parts)?;
+    VehicleGrid::update_grid_physical_props(parent, &mut world.parts)?;
 
     for cpu_id in &parent.computers {
         let computer = world.computers.try_get_mut(*cpu_id)?;

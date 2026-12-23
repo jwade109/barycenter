@@ -247,10 +247,9 @@ impl BaryServer {
             player_id
         } else {
             info!("Spawning a new player for username {username}");
-            let iso = Isometry2d::ZERO;
-            let delta = WorldDelta::SpawnPlayer(username.clone(), iso);
+            let delta = WorldDelta::SpawnPlayer(username.clone());
             self.queued_deltas.push(delta);
-            let id = Player::spawn(&mut self.world, username.clone(), iso, Isometry2d::ZERO);
+            let id = Player::allocate(&mut self.world, &username);
             self.send_driver_packet();
             id
         };

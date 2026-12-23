@@ -69,7 +69,7 @@ impl GameApp {
             let node = ClientNode::with_str_addr(&args.server_addr)?;
             Box::new(MultiplayerBackend::new(world, node, args.username))
         } else {
-            Box::new(SinglePlayerBackend::new(world))
+            Box::new(SinglePlayerBackend::new(username.clone(), world))
         };
 
         let app = GameApp {
@@ -219,6 +219,7 @@ impl GameApp {
             BackendEvent::FinishedWorldDownload(name) => {
                 let message = format!("Finished world download \"{name}\"");
                 self.frontend.spawn_animation(message, true);
+                self.frontend.player_id = self.backend.allocated_player_id();
                 self.frontend.go_to_world();
             }
             BackendEvent::Server(response) => {
@@ -257,7 +258,9 @@ impl GameApp {
             ServerResponse::Simulation(sim) => {
                 self.on_sim_event(sim);
             }
-            ServerResponse::Driver { deltas, ticks, .. } => {
+            ServerResponse::Driver {
+                deltas, ticks: _, ..
+            } => {
                 for delta in deltas {
                     if !matches!(delta, WorldDelta::SetPlayerControls(..)) {
                         let s = format!("{:?}", delta);

@@ -9,7 +9,7 @@ pub fn debug_lines(
     client: &ClientSpecificInfo,
     timers: &DebugTimers,
     network: Option<&ClientNode>,
-    username: Option<&str>,
+    username: &str,
     user_id: Option<Ent>,
     fps: u32,
 ) {
@@ -37,9 +37,7 @@ pub fn debug_lines(
             apparent_datetime(world.ticks).format("%b %d %Y %I:%M:%S %p"),
         ));
 
-        if let Some(username) = username {
-            ui.text(format!("Username:  {}", username));
-        }
+        ui.text(format!("Username:  {}", username));
 
         if let Some(uid) = user_id {
             ui.text(format!("User ID:   {}", uid));
@@ -107,7 +105,7 @@ pub fn debug_ui(
     client: &ClientSpecificInfo,
     timers: &DebugTimers,
     network: Option<&ClientNode>,
-    username: Option<&str>,
+    username: &str,
     user_id: Option<Ent>,
     fps: u32,
 ) {

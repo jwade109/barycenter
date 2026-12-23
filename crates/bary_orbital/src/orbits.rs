@@ -809,6 +809,7 @@ impl ULData {
     }
 }
 
+#[allow(unused)]
 #[derive(Debug, Copy, Clone)]
 pub struct ULResults {
     pub(crate) pv: PV,

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-serde = { version = "1.0.228", features = ["derive"] }
+serde = { workspace = true }
 bary_core.workspace = true
 bary_factory = { path = "../bary_factory" }
 enum-iterator = "2.3.0"

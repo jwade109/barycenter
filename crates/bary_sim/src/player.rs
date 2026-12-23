@@ -49,12 +49,40 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn spawn(world: &mut World, username: String, pos: Isometry2d, vel: Isometry2d) -> Ent {
+    /// Spawns a new player at the given location.
+    /// In release mode, this does not check if a player
+    /// already exists with the given username.
+    /// To spawn a new player iff they don't already exist,
+    /// use [Self::allocate].
+    pub fn spawn_at(world: &mut World, username: String, pos: Isometry2d, vel: Isometry2d) -> Ent {
+        debug_assert!(Player::find_by_name(world, &username).is_none());
+
         info!("Spawning player {username}");
         let player = Player {
             is_connected: true,
             username,
             pos: PlayerPosition::Free { pos, vel },
+            controls: None,
+            orbital_parent: None,
+        };
+
+        world.players.spawn_new(player)
+    }
+
+    /// Spawns a player attached to the given grid.
+    pub fn spawn_attached(world: &mut World, username: String, grid_id: Ent) -> Ent {
+        debug_assert!(world.grids.has_entity(grid_id));
+        debug_assert!(Player::find_by_name(world, &username).is_none());
+
+        info!("Spawning player {username} attached to grid {grid_id}");
+        let player = Player {
+            is_connected: true,
+            username,
+            pos: PlayerPosition::Attached {
+                grid_id,
+                pos: Isometry2d::ZERO,
+                vel: Isometry2d::ZERO,
+            },
             controls: None,
             orbital_parent: None,
         };
@@ -96,6 +124,28 @@ impl Player {
         Ok(())
     }
 
+    /// Allocates a new player with the given username
+    /// in the world. If the player does not exist,
+    /// they will be spawned afresh.
+    pub fn allocate(world: &mut World, username: &str) -> Ent {
+        let id = Player::find_by_name(world, username);
+        if let Some(id) = id {
+            id
+        } else {
+            let grid_id = world.grids.ids().next();
+            if let Some(id) = grid_id {
+                Player::spawn_attached(world, username.to_string(), id)
+            } else {
+                Player::spawn_at(
+                    world,
+                    username.to_string(),
+                    Isometry2d::ZERO,
+                    Isometry2d::ZERO,
+                )
+            }
+        }
+    }
+
     /// Finds an arbitrary player with the given username, if one exists.
     pub fn find_by_name(world: &World, username: &str) -> Option<Ent> {
         world
@@ -116,6 +166,9 @@ impl Player {
 
     fn update_orbital_dynamics(&mut self, planets: &Components<Planet>) {
         if let PlayerPosition::Free { pos, vel } = &mut self.pos {
+            // TODO - stopgap.
+            // just set the orbital parent to the nearest planet, if there is one
+            self.orbital_parent = Planet::nearest(planets, pos.translation);
             let planet_id = some_or_return!(self.orbital_parent);
             let planet = some_or_return!(planets.get(planet_id));
             let v = pos.translation - planet.pos.translation;
@@ -296,9 +349,17 @@ impl Player {
         let best = Self::get_nearest_grid_within(grids, pos.tr(), Some(20.0));
         if let Some((best_id, _)) = best {
             let grid = grids.try_get(best_id)?;
+
+            let grid_local = grid.origin().in_frame(pos.translation);
+            let p = PartCoord::from_meters_floored(grid_local);
+            if grid.get_parts_at(p).is_none() {
+                return Err(BaryError::NoPartsAt(p));
+            }
+
             let translation = grid.origin().in_frame(pos.tr());
             let iso = Isometry2d::new(translation, pos.rotation - grid.particle_location.rotation);
-            let dv = vel - grid.velocity;
+            let mut dv = vel - grid.velocity;
+            dv.translation = rotate_f64(dv.translation, -grid.particle_location.rotation);
             self.pos = PlayerPosition::Attached {
                 grid_id: best_id,
                 pos: iso,
@@ -310,9 +371,11 @@ impl Player {
         }
     }
 
-    fn detach(&mut self, grid: &VehicleGrid, offset: Isometry2d, vel: Isometry2d) {
+    fn detach(&mut self, grid: &VehicleGrid, offset: Isometry2d, mut vel: Isometry2d) {
+        let dv = rotate_f64(vel.translation, grid.particle_location.rotation);
+        vel.translation = dv;
         self.pos = PlayerPosition::Free {
-            pos: grid.centroid_isometry() * offset,
+            pos: grid.origin() * offset,
             vel: grid.velocity * vel,
         };
     }
@@ -324,6 +387,8 @@ impl Player {
         vel: Isometry2d,
         grid_id: Ent,
     ) -> Option<()> {
+        debug_assert!(grids.has_entity(grid_id));
+
         let grid = grids.get(grid_id)?;
         let p = PartCoord::from_meters_floored(offset.tr());
         let internal_part = grid
