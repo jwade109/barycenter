@@ -24,7 +24,3 @@ postcard = { version = "1.2.0", features = ["alloc"] }
 [[bin]]
 name = "ship2png"
 path = "bin/ship2png.rs"
-
-[[bin]]
-name = "generate_worlds"
-path = "bin/generate_worlds.rs"

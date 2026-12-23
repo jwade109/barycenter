@@ -9,7 +9,11 @@ use bary_ui::*;
 use clap::Parser;
 use log::*;
 use raylib::prelude::*;
-use std::{path::PathBuf, time::Duration};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 mod backend;
 mod mp_backend;
@@ -253,7 +257,7 @@ impl GameApp {
             ServerResponse::Simulation(sim) => {
                 self.on_sim_event(sim);
             }
-            ServerResponse::Driver { deltas, .. } => {
+            ServerResponse::Driver { deltas, ticks, .. } => {
                 for delta in deltas {
                     if !matches!(delta, WorldDelta::SetPlayerControls(..)) {
                         let s = format!("{:?}", delta);
@@ -596,6 +600,10 @@ fn draw_animations(d: &mut RaylibDrawHandle, animations: &Components<AppearingTe
     }
 }
 
+fn draw_ticks_graph(d: &mut RaylibDrawHandle, ticks: &BTreeMap<String, VecDeque<(Instant, u64)>>) {
+    d.draw_text(&format!("{:#?}", ticks), 50, 50, 24, Color::WHITE);
+}
+
 fn draw(d: &mut RaylibDrawHandle, app: &mut GameApp, _ui: Tree<UiMessage>) {
     d.clear_background(Color::BLACK);
     if app.frontend.scene_graph.should_draw_world() {
@@ -721,7 +729,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             app.backend.decrease_sim_speed();
         }
 
-        if app.frontend.is_satisfied("player_controller::cancel_time_accel") {
+        if app
+            .frontend
+            .is_satisfied("player_controller::cancel_time_accel")
+        {
             app.backend.reset_sim_speed();
         }
 

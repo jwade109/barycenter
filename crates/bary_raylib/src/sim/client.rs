@@ -1,10 +1,12 @@
+use std::collections::{BTreeMap, VecDeque};
+use std::time::{Duration, Instant};
+
 use crate::{
     AppearingText, Assets, EditorState, KeybindsSet, LockedState, Raylib, SceneGraph, SoundEffects,
     load_keybinds,
 };
 use bary_core::prelude::*;
 use bary_input::*;
-use bary_ipc::ServerRequest;
 use bary_sim::Camera;
 use bary_sim::*;
 
@@ -111,12 +113,6 @@ pub type ClientSpecificInfo = FrontEnd;
 
 impl FrontEnd {
     pub fn new(username: String, assets: Assets) -> Self {
-        let spawner = EntitySpawner::default();
-
-        let animations = Components::default();
-
-        let keybinds = load_keybinds("assets/real_keybinds.yaml");
-
         Self {
             player_id: None,
             username,
@@ -131,9 +127,9 @@ impl FrontEnd {
             show_keybinds: false,
             sounds: SoundEffects::new(),
             transmissions: Components::default(),
-            animations,
+            animations: Components::default(),
             assets,
-            keybinds,
+            keybinds: load_keybinds("assets/real_keybinds.yaml"),
             input_timer: WallTimer::hz(20),
         }
     }

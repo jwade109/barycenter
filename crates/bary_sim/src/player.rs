@@ -50,7 +50,7 @@ pub struct Player {
 
 impl Player {
     pub fn spawn(world: &mut World, username: String, pos: Isometry2d, vel: Isometry2d) -> Ent {
-        let id = world.spawner.get_and_increment();
+        info!("Spawning player {username}");
         let player = Player {
             is_connected: true,
             username,
@@ -58,8 +58,7 @@ impl Player {
             controls: None,
             orbital_parent: None,
         };
-        world.players.spawn(id, player);
-        id
+        world.players.spawn_new(player)
     }
 
     /// Sets the given player's persistent control inputs.

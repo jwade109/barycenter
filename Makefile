@@ -7,6 +7,9 @@ local_server:
 mp_client:
 	cargo run --release -- -a 127.0.0.1:5000 --username mattmarti
 
+single_player:
+	cargo run --release --bin client_app -- --username kim_mcbudget
+
 server:
 	cargo run --release --bin server -- saves/
 
@@ -17,4 +20,4 @@ game:
 	cargo run --release --bin client_app -- --use-mp-backend --username kim_mcbudget
 
 run:
-	cargo run --release --bin program_harness
+	cargo run --bin program_harness

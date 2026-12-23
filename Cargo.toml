@@ -10,3 +10,9 @@ rust-version = "1.95"
 bary_core = { path = "crates/bary_core" }
 bary_server = { path = "crates/bary_server" }
 serde = { version = "1.0.229", features = ["derive"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
