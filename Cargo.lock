@@ -4539,14 +4539,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "raylib_examples"
-version = "0.1.0"
-dependencies = [
- "clap 4.6.10",
- "raylib",
-]
-
-[[package]]
 name = "rayon"
 version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4871,6 +4863,14 @@ dependencies = [
  "ryu",
  "serde",
  "unsafe-libyaml",
+]
+
+[[package]]
+name = "shader_sandbox"
+version = "0.1.0"
+dependencies = [
+ "clap 4.6.10",
+ "raylib",
 ]
 
 [[package]]

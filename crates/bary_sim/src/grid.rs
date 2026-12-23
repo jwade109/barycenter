@@ -2,7 +2,7 @@ use bary_core::prelude::*;
 use bary_orbital::SparseOrbit;
 use bary_parts::*;
 use early_returns::some_or_continue;
-use log::{error, info, warn};
+use log::{debug, error, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -475,20 +475,24 @@ impl VehicleGrid {
             insert_part(grid_id, world, instance, false)?;
         }
 
-        for (_id, pipe) in bp.pipes() {
-            if let Err(e) = insert_pipe_at_c(
-                grid_id,
-                pipe.start,
-                pipe.end,
-                &mut world.spawner,
-                &mut world.grids,
-                &world.parts,
-                &world.inventories,
-                &mut world.pipes,
-            ) {
-                error!("Failed to insert pipe: {:?}", e);
-            }
+        if !bp.pipe_count() == 0 {
+            debug!("Ignoring {} pipes", bp.pipe_count());
         }
+
+        // for (_id, pipe) in bp.pipes() {
+        //     if let Err(e) = insert_pipe_at_c(
+        //         grid_id,
+        //         pipe.start,
+        //         pipe.end,
+        //         &mut world.spawner,
+        //         &mut world.grids,
+        //         &world.parts,
+        //         &world.inventories,
+        //         &mut world.pipes,
+        //     ) {
+        //         error!("Failed to insert pipe: {:?}", e);
+        //     }
+        // }
 
         let grid = world.grids.try_get_mut(grid_id)?;
 

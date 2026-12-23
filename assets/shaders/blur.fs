@@ -1,28 +1,57 @@
 #version 330
 
-uniform float _current_time = 0.3;
-uniform vec2 _resolution = vec2(500, 500);
-uniform bool _vertical = false;
-
+in vec2 fragTexCoord;
 uniform sampler2D texture0;
+uniform float _threshold = 1;
+uniform int _radius = 12;
+uniform float _magnitude = 400;
+uniform bool _vertical = true;
+
+uniform float _current_time = 0.0;
+
+vec3 threshold(vec4 color) {
+  if (length(color.xyz) > _threshold) {
+    return color.xyz;
+  } else {
+    return vec3(0);
+  }
+}
+
+vec3 sample_color(vec2 pixel) {
+  vec4 source = texture2D(texture0, pixel);
+  return threshold(source);
+}
 
 void main() {
-    vec4 sum = vec4(0);
+  vec2 size = textureSize(texture0, 0);
+  vec2 uv = fragTexCoord;
 
-    const float WEIGHTS[23] = float[23](0.00016946302085487993, 0.0005384452125106476, 0.0015324725096798888, 0.003906844974498087, 0.008921534573694384, 0.01824867096751651, 0.03343500967683551, 0.0548722727818746, 0.0806659663153134, 0.10622264115072638, 0.12529447276211558, 0.13238441210876034, 0.12529447276211558, 0.10622264115072638, 0.0806659663153134, 0.0548722727818746, 0.03343500967683551, 0.01824867096751651, 0.008921534573694384, 0.003906844974498087, 0.0015324725096798888, 0.0005384452125106476, 0.00016946302085487993);
+  uv.y = size.y - uv.y;
 
-    for(int i = 0; i < 23; ++i) {
-        float w = WEIGHTS[i];
-        vec2 p = gl_FragCoord.xy;
-        if(_vertical) {
-            p.y += i - 11;
-        } else {
-            p.x += i - 11;
-        }
-        vec2 uv = p / _resolution;
-        vec4 source = texture2D(texture0, uv);
-        sum += source * w;
-    }
+  vec3 sum = vec3(0);
+  float n_weights = 0;
 
-    gl_FragColor = sum;
+  vec2 dir = vec2(1, 0);
+  if (_vertical) {
+    dir = vec2(0, 1);
+  }
+
+  int r = _radius;
+  float a = 0.0;
+
+  for (int x = -r; x <= r; x += 1) {
+    float r2 = x * x;
+    float w = 1.0 / (1 + 40 * r2);
+    vec2 offset = x * dir;
+    n_weights += w;
+    vec2 p = fragTexCoord + offset / size;
+    sum += sample_color(p) * _magnitude * w;
+    a =+ 1 / (_magnitude * w);
+  }
+
+  vec4 c = vec4(sum / n_weights, length(sum.rgb));
+
+  // vec4 sample = texture2D(texture0, fragTexCoord);
+
+  gl_FragColor = c;
 }

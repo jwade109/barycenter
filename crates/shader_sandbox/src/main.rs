@@ -72,7 +72,7 @@ fn set_shader_value<T: ShaderV>(shader: &mut Shader, name: &str, value: T) {
 
 #[derive(Parser)]
 struct Args {
-    shader_path: String,
+    shader_paths: Vec<String>,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -88,7 +88,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Load texture texture to apply shaders
     let texture = rl.load_texture(&thread, texture_path).unwrap();
 
-    let mut shader = ReloadableShader::new(&mut rl, &thread, args.shader_path)?;
+    let mut shaders = Vec::new();
+
+    for path in args.shader_paths {
+        let shader = ReloadableShader::new(&mut rl, &thread, path)?;
+        shaders.push(shader);
+    }
 
     let mut seconds = 0.0f32;
 
@@ -96,8 +101,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Main game loop
     while !rl.window_should_close() {
-        shader.update(&mut rl, &thread)?;
-
         seconds += rl.get_frame_time();
 
         let screen_size = [rl.get_screen_width() as f32, rl.get_screen_height() as f32];
@@ -105,9 +108,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mp = rl.get_mouse_position();
         let mp: [f32; 2] = [mp.x, screen_size[1] - mp.y];
 
-        set_shader_value(&mut shader.shader, "_current_time", seconds);
-        set_shader_value(&mut shader.shader, "_resolution", screen_size);
-        set_shader_value(&mut shader.shader, "_mouse_pos", mp);
+        for shader in &mut shaders {
+            shader.update(&mut rl, &thread)?;
+
+            set_shader_value(&mut shader.shader, "_current_time", seconds);
+            set_shader_value(&mut shader.shader, "_resolution", screen_size);
+            set_shader_value(&mut shader.shader, "_mouse_pos", mp);
+        }
 
         let mut d = rl.begin_drawing(&thread);
 
@@ -122,27 +129,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             d.get_render_height() as f32,
         );
 
-        d.draw_texture_pro(
-            &texture,
-            source_rec,
-            dest_rec,
-            Vector2::zero(),
-            0.0,
-            Color::WHITE,
-        );
-
-        {
-            let mut s = d.begin_shader_mode(&mut shader.shader);
-
-            s.draw_texture_pro(
-                &texture,
-                source_rec,
-                dest_rec,
-                Vector2::zero(),
-                0.0,
-                Color::WHITE,
-            );
+        for shader in &mut shaders {
+            d.draw_shader_mode(&mut shader.shader, |mut d| {
+                d.draw_texture_pro(
+                    &texture,
+                    source_rec,
+                    dest_rec,
+                    Vector2::zero(),
+                    0.0,
+                    Color::WHITE,
+                );
+            });
         }
+
+        // d.draw_texture_pro(
+        //     &texture,
+        //     source_rec,
+        //     dest_rec,
+        //     Vector2::zero(),
+        //     0.0,
+        //     Color::WHITE,
+        // );
+
+        // d.draw_texture_mode(&thread, framebuffer, func);
+
+        // {
+        //     let mut s = d.begin_shader_mode(&mut shader.shader);
+
+        //     s.draw_texture_pro(
+        //         &texture,
+        //         source_rec,
+        //         dest_rec,
+        //         Vector2::zero(),
+        //         0.0,
+        //         Color::WHITE,
+        //     );
+        // }
     }
 
     Ok(())

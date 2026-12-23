@@ -174,21 +174,21 @@ pub fn get_grid_physical_props_by_id(
 }
 
 pub fn set_grid_pose(world: &mut World, grid_id: Ent, iso: Isometry2d) -> BaryResult<()> {
-    info!("Setting isometry of grid {} to {:?}", grid_id, iso);
+    debug!("Setting isometry of grid {} to {:?}", grid_id, iso);
     let grid = world.grids.try_get_mut(grid_id)?;
     grid.particle_location = iso;
     Ok(())
 }
 
 pub fn set_grid_vel(world: &mut World, grid_id: Ent, vel: Isometry2d) -> BaryResult<()> {
-    info!("Setting velocity of grid {} to {:?}", grid_id, vel);
+    debug!("Setting velocity of grid {} to {:?}", grid_id, vel);
     let grid = world.grids.try_get_mut(grid_id)?;
     grid.velocity = vel;
     Ok(())
 }
 
 pub fn set_as_orbital_parent(world: &mut World, grid_id: Ent, planet_id: Ent) -> BaryResult<()> {
-    info!(
+    debug!(
         "Setting {} as the orbital parent of grid {}",
         planet_id, grid_id
     );
