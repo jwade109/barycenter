@@ -1,5 +1,3 @@
-#![allow(unused)]
-
 use crate::UiInteractionState;
 use crate::UiMessage;
 use crate::assets::*;
@@ -20,7 +18,6 @@ use bary_ui::*;
 use early_returns::*;
 use log::warn;
 use raylib::prelude::*;
-use rdev::Key::ShiftLeft;
 
 pub fn to_raylib_camera(camera: &Camera, screen_dims: Vec2) -> Camera2D {
     Camera2D {
@@ -337,41 +334,38 @@ fn draw_planets(d: &mut RaylibDrawHandle, world: &World) {
             Color::DARKBLUE,
         );
         draw_circle(d, planet.pos.tr(), planet.body.radius, Color::WHITE);
+        draw_circle(d, planet.pos.tr(), planet.body.soi, Color::RED);
     }
 }
 
 fn draw_orbit(d: &mut RaylibDrawHandle, planet_pos: DVec2, orbit: &SparseOrbit, color: Color) {
-    if orbit.is_hyperbolic() {
-        return;
-    }
     let mut iso = Isometry2d::new(planet_pos, 0.0).offset(orbit.center());
     iso.rotation = orbit.arg_periapsis;
+    if orbit.is_hyperbolic() {
+        draw_hyperbola(d, iso, orbit.periapsis_r(), orbit.ecc(), color);
+        return;
+    }
     let dims = DVec2::new(orbit.semi_major_axis, orbit.semi_minor_axis()) * 2.0;
     draw_ellipse(d, iso, dims, color);
 }
 
 fn draw_orbits(d: &mut RaylibDrawHandle, world: &World) {
     for grid in world.grids.values() {
-        let parent_id = some_or_continue!(grid.orbital_parent);
+        let parent_id = some_or_continue!(grid.orbital_parent());
         let planet = some_or_continue!(world.planets.get(parent_id));
-        let pos = grid.particle_location.tr() - planet.pos.tr();
-        let vel = grid.velocity.tr() - planet.vel.tr();
-
-        if let Some(orbit) = grid.orbit {
+        if let Some(orbit) = grid.orbit() {
             draw_orbit(d, planet.pos.tr(), &orbit, Color::ORANGE);
         }
     }
 
     for player in world.players.values() {
-        let PlayerPosition::Free { pos, vel } = &player.pos else {
-            continue;
-        };
-        let parent_id = some_or_continue!(player.orbital_parent);
-        let planet = some_or_continue!(world.planets.get(parent_id));
-        let pos = pos.tr() - planet.pos.tr();
-        let vel = vel.tr() - planet.vel.tr();
-        if let Some(orbit) = SparseOrbit::from_pv((pos, vel), planet.body, Nanotime::zero()) {
-            draw_orbit(d, planet.pos.tr(), &orbit, Color::TEAL);
+        if let PlayerPosition::Free(prop) = player.pos {
+            let parent_id = some_or_continue!(prop.parent());
+            let planet = some_or_continue!(world.planets.get(parent_id));
+
+            if let Some(orbit) = prop.orbit() {
+                draw_orbit(d, planet.pos.tr(), &orbit, Color::TEAL);
+            }
         }
     }
 }
@@ -380,6 +374,8 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
     let camera = some_or_return!(client.scene_graph.camera(world));
 
     draw_stars(d, &world.stars, &camera, client.screen_dims);
+
+    draw_parts(d, world, &client, &camera);
 
     let raylib_camera = to_raylib_camera(&camera, client.screen_dims);
 
@@ -399,14 +395,6 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
     }
 
     draw_excavators(&mut c, world);
-
-    draw_parts(
-        &mut c,
-        world,
-        &raylib_camera,
-        &client.scene_graph,
-        &client.assets,
-    );
 
     draw_selection_info(&mut c, &world.grids, client);
 
@@ -504,9 +492,9 @@ fn draw_compass_shader(
         d.get_render_height() as f32 / 2.0,
     ];
 
-    let heading: f32 = grid.particle_location.rotation as f32;
+    let heading: f32 = grid.pos().rotation as f32;
     let radius: f32 = grid.bounding_radius() * camera.zoom * 1.3;
-    let dot: f32 = grid.velocity.tr().to_angle() as f32;
+    let dot: f32 = grid.vel().tr().to_angle() as f32;
 
     set_shader_value(shader, "_center", center);
     set_shader_value(shader, "_radius", radius);
@@ -526,36 +514,32 @@ fn draw_compass_shader(
 
 fn draw_parts_under_players(d: &mut RaylibDrawHandle, world: &World) {
     for player in world.players.values() {
-        let PlayerPosition::Free { pos, vel } = &player.pos else {
+        let PlayerPosition::Attached { grid_id, pos, .. } = player.pos else {
             continue;
         };
-
-        // TODO(optimization) spatial data structure for grids!
-        for grid in world.grids.values() {
-            let player_in_grid_local = grid.origin().in_frame(pos.tr());
-            let p = PartCoord::from_meters_floored(player_in_grid_local);
-            let parts = grid.get_parts_at(p);
-            if let Some(parts) = parts {
-                draw_grid_coord(d, grid.origin(), p, Color::RED, true);
-                for (layer, part_id) in parts.iter() {
-                    let part = world.parts.get(part_id).expect("Expected a part");
-                    draw_grid_region(
-                        d,
-                        grid.origin(),
-                        part.region,
-                        Color::WHITE.alpha(0.1),
-                        Color::PURPLE,
-                        1.0,
-                    );
-                }
+        let grid = world.grids.get(grid_id).expect("Expected a grid");
+        let p = PartCoord::from_meters_floored(pos.translation);
+        let parts = grid.get_parts_at(p);
+        if let Some(parts) = parts {
+            for (_, part_id) in parts.iter() {
+                let part = world.parts.get(part_id).expect("Expected a part");
+                draw_grid_region(
+                    d,
+                    grid.origin(),
+                    part.region,
+                    Color::WHITE.alpha(0.1),
+                    Color::WHITE.alpha(0.7),
+                    1.0,
+                );
             }
+            draw_grid_coord(d, grid.origin(), p, Color::RED, true);
         }
     }
 }
 
 fn get_player_pos(player: &Player, grids: &Components<VehicleGrid>) -> Option<Isometry2d> {
     match player.pos {
-        PlayerPosition::Free { pos, vel } => Some(pos),
+        PlayerPosition::Free(prop) => Some(prop.pos()),
         PlayerPosition::Piloting(..) => None,
         PlayerPosition::Attached { grid_id, pos, .. } => {
             let grid = grids.get(grid_id)?;
@@ -820,7 +804,7 @@ fn draw_grid_region(
     partial_dims.x *= fill_pct;
 
     fill_rectangle(d, iso, partial_dims, fill);
-    draw_rectangle(d, iso, dims, border, 0.03);
+    draw_rectangle(d, iso, dims, border, 0.08);
 }
 
 fn draw_outline_hovered_parts(
@@ -897,53 +881,87 @@ fn get_piloted_ship(fr: &FrontEnd, world: &World) -> Option<Ent> {
 }
 
 pub fn draw_selected_grid_info(d: &mut RaylibDrawHandle, client: &FrontEnd, world: &World) {
-    let grid_id = some_or_return!(get_piloted_ship(client, world));
-    let grid = ok_or_return!(world.grids.try_get(grid_id));
-
     let font_size = 18.0;
 
-    let parts_label = format!("{} parts - {}", grid.parts.len(), grid.parts_mass);
-    let blueprint_label = grid
-        .blueprint
-        .as_ref()
-        .map(|bp| format!("{}-{}", bp.0.to_uppercase(), bp.1));
+    let player_id = some_or_return!(client.player_id);
+    let player = world.players.get(player_id).expect("Expected a player");
 
-    let p = grid.particle_location.translation;
-    let v = grid.velocity.translation;
-    let r = grid.velocity.rotation;
-    let a = grid.linear_acceleration();
+    let labels = match player.pos {
+        PlayerPosition::Free(prop) => {
+            let orbital_label = prop
+                .parent()
+                .and_then(|id| get_orbital_parent_name(world, id))
+                .map(|s| format!("Orbiting {s}"))
+                .unwrap_or_default();
 
-    let orbital_label = grid
-        .orbital_parent
-        .and_then(|id| get_orbital_parent_name(world, id))
-        .map(|s| format!("Orbiting {s}"))
-        .unwrap_or_default();
+            let p = prop.pos().translation;
+            let v = prop.vel().translation;
+            let r = prop.pos().rotation;
+            let mut labels = vec![
+                Some(format!("ORBIT     {orbital_label}")),
+                Some(String::new()),
+                Some(format!("      {:>9}{:>9}", "X", "Y")),
+                Some(format!("POS   {:>9.1}{:>9.1}", p.x, p.y)),
+                Some(format!("VEL   {:>9.1}{:>9.1}", v.x, v.y)),
+                Some(format!("ROT   {:>9.1}", r)),
+            ];
 
-    let rpm_label = format!("{:0.1} deg/s", grid.velocity.rotation * 2.0 * PI_64);
+            if let Some(orbit) = prop.orbit() {
+                labels.push(Some("".into()));
+                let rp = orbit.periapsis_r();
+                let ra = orbit.apoapsis_r();
+                labels.push(Some(format!("OBT   {:>15.6}{:>15.6}", rp, ra)));
+            }
 
-    let hx = 200.0;
-    let tons = grid.parts_mass.to_kg_f64() / 1000.0;
+            labels
+        }
+        PlayerPosition::Attached { .. } => {
+            vec![]
+        }
+        PlayerPosition::Piloting(grid_id, _) => {
+            let grid = world.grids.get(grid_id).expect("Expected a grid");
+            let blueprint_label = grid
+                .blueprint
+                .as_ref()
+                .map(|bp| format!("{}-{}", bp.0.to_uppercase(), bp.1));
 
-    let mut labels = vec![
-        Some(format!("NAME      {}", grid.name)),
-        blueprint_label.map(|s| format!("MODEL     {}", s)),
-        Some(format!("PARTS     {}", grid.parts.len())),
-        Some(format!("PARTS     {:.1} TONS", tons,)),
-        Some(format!("ORBIT     {orbital_label}")),
-        Some(String::new()),
-        Some(format!("      {:>9}{:>9}", "X", "Y")),
-        Some(format!("POS   {:>9.1}{:>9.1}", p.x, p.y)),
-        Some(format!("VEL   {:>9.1}{:>9.1}", v.x, v.y)),
-        Some(format!("ACC   {:>9.1}{:>9.1}", a.x, a.y)),
-        Some(format!("ROT   {:>9.1}", r)),
-    ];
+            let p = grid.pos().translation;
+            let v = grid.vel().translation;
+            let r = grid.vel().rotation;
+            let a = grid.linear_acceleration();
 
-    if let Some(orbit) = grid.orbit {
-        labels.push(Some("".into()));
-        let rp = orbit.periapsis_r();
-        let ra = orbit.apoapsis_r();
-        labels.push(Some(format!("OBT   {:>15.6}{:>15.6}", rp, ra)));
-    }
+            let orbital_label = grid
+                .orbital_parent()
+                .and_then(|id| get_orbital_parent_name(world, id))
+                .map(|s| format!("Orbiting {s}"))
+                .unwrap_or_default();
+
+            let tons = grid.parts_mass.to_kg_f64() / 1000.0;
+
+            let mut labels = vec![
+                Some(format!("NAME      {}", grid.name)),
+                blueprint_label.map(|s| format!("MODEL     {}", s)),
+                Some(format!("PARTS     {}", grid.parts.len())),
+                Some(format!("MASS      {:.1} TONS", tons,)),
+                Some(format!("ORBIT     {orbital_label}")),
+                Some(String::new()),
+                Some(format!("      {:>9}{:>9}", "X", "Y")),
+                Some(format!("POS   {:>9.1}{:>9.1}", p.x, p.y)),
+                Some(format!("VEL   {:>9.1}{:>9.1}", v.x, v.y)),
+                Some(format!("ACC   {:>9.1}{:>9.1}", a.x, a.y)),
+                Some(format!("ROT   {:>9.1}", r)),
+            ];
+
+            if let Some(orbit) = grid.orbit() {
+                labels.push(Some("".into()));
+                let rp = orbit.periapsis_r();
+                let ra = orbit.apoapsis_r();
+                labels.push(Some(format!("OBT   {:>15.6}{:>15.6}", rp, ra)));
+            }
+
+            labels
+        }
+    };
 
     let font = client.assets.ui_font();
     let mut y = 400.0;
@@ -1014,7 +1032,7 @@ pub fn draw_thruster_classification(d: &mut RaylibDrawHandle, world: &World) {
 pub fn draw_grid_outlines(d: &mut RaylibDrawHandle, grids: &Components<VehicleGrid>) {
     for grid in grids.values() {
         let origin = grid.origin();
-        let pose = grid.particle_location;
+        let pose = grid.pos();
         let centroid = grid.centroid_isometry();
         let bottom_left = PartCoord::new(grid.vehicle_bounds.0).to_meters();
         let top_right = PartCoord::new(grid.vehicle_bounds.1).to_meters();
@@ -1162,18 +1180,12 @@ pub fn draw_part_arrow(d: &mut RaylibDrawHandle, pl: GridRegion, grid_isometry: 
     d.draw_triangle(v1, v2, v3, Color::GREENYELLOW);
 }
 
-pub fn draw_parts(
-    d: &mut RaylibDrawHandle,
-    world: &World,
-    camera: &Camera2D,
-    scene_graph: &SceneGraph,
-    assets: &Assets,
-) {
+pub fn draw_parts(d: &mut RaylibDrawHandle, world: &World, client: &FrontEnd, camera: &Camera) {
     if camera.zoom < 2.0 {
         return;
     }
 
-    let (focus_vehicle, focus_layer) = if let SceneGraph::Editor(e) = scene_graph {
+    let (focus_vehicle, focus_layer) = if let SceneGraph::Editor(e) = &client.scene_graph {
         (Some(e.vehicle), e.layer)
     } else {
         (None, None)
@@ -1200,22 +1212,13 @@ pub fn draw_parts(
 
                 let is_shown = is_focus_layer && is_focus_vehicle;
 
-                // draw_part(
-                //     d,
-                //     part.region,
-                //     part.classification,
-                //     origin,
-                //     !is_shown,
-                //     is_shown && focus_layer.is_some(),
-                // );
-
                 let tint = if is_shown {
                     Color::WHITE
                 } else {
                     Color::WHITE.alpha(0.1)
                 };
 
-                if let Some(sprite) = assets.part_textures.get(&proto.name) {
+                if let Some(sprite) = client.assets.part_textures.get(&proto.name) {
                     let part_iso = match part.region.rot() {
                         Rotation::East => part.region.top_left_isometry(),
                         Rotation::North => part.region.bottom_left_isometry(),
@@ -1224,18 +1227,17 @@ pub fn draw_parts(
                     };
 
                     let iso = grid.origin() * part_iso;
-                    let pos = glam_to_raylib_swap_y(iso.translation);
-                    let rot = -iso.rotation.to_degrees() as f32;
-                    let scale = 1.0 / 20.0;
-                    d.draw_texture_ex(sprite, pos, rot, scale, tint);
+                    let (p, angle) = get_w2s_iso(camera, iso, client.screen_dims);
+                    let scale = camera.zoom / 20.0;
+                    d.draw_texture_ex(sprite, p, angle.to_degrees(), scale, tint);
                 }
             }
 
-            if draw_layer == PartLayer::Plumbing {
-                let is_shown = focus_layer == Some(PartLayer::Plumbing) || focus_layer.is_none();
-                let alpha = if is_shown { 1.0 } else { 0.2 };
-                // _ = draw_pipes_for_grid(d, &world, *grid_id, assets, alpha);
-            }
+            // if draw_layer == PartLayer::Plumbing {
+            //     let is_shown = focus_layer == Some(PartLayer::Plumbing) || focus_layer.is_none();
+            //     let alpha = if is_shown { 1.0 } else { 0.2 };
+            //     // _ = draw_pipes_for_grid(d, &world, *grid_id, assets, alpha);
+            // }
         }
     }
 }
@@ -1506,8 +1508,22 @@ pub fn draw_circle(d: &mut RaylibDrawHandle, p: impl Into<DVec2>, r: impl Into<f
     d.draw_circle_lines_v(center, r.into() as f32, color);
 }
 
+pub fn draw_hyperbola(d: &mut RaylibDrawHandle, iso: Isometry2d, r_p: f64, e: f64, color: Color) {
+    let points = linspace_f64(-PI_64 / 2.0, PI_64 / 2.0, 500)
+        .into_iter()
+        .map(|a| {
+            let r = e * r_p / (1.0 - e * a.cos());
+            let x = r * a.cos();
+            let y = r * a.sin();
+            glam_to_raylib_swap_y(iso.offset(DVec2::new(x, y)).tr())
+        })
+        .collect::<Vec<_>>();
+
+    d.draw_line_strip(&points, color);
+}
+
 pub fn draw_ellipse(d: &mut RaylibDrawHandle, iso: Isometry2d, dims: DVec2, color: Color) {
-    let points = linspace_f64(0.0, 2.0 * PI_64, 100)
+    let points = linspace_f64(0.0, 2.0 * PI_64, 2000)
         .into_iter()
         .map(|a| {
             let x = a.cos() * dims.x / 2.0;

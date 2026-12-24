@@ -150,18 +150,18 @@ pub fn sys_report_acceleration_to_cpus(world: &mut World) {
         let cpu_id = some_or_continue!(grid.computers.first());
         let cpu = ok_or_continue!(world.computers.try_get_mut(*cpu_id));
         let dv_body = NOMINAL_DT * grid.body_frame_forces.tr() / grid.parts_mass().to_kg_f64();
-        let dv_world = rotate_f64(dv_body, grid.particle_location.rotation);
+        let dv_world = rotate_f64(dv_body, grid.prop.pos.rotation);
         cpu.report_dv(dv_world);
     }
 }
 
-pub fn update_grid_physical_props_by_id(
+pub fn update_physical_props_by_id(
     grid_id: Ent,
     grids: &mut Components<VehicleGrid>,
     parts: &mut Components<Part>,
 ) -> BaryResult<()> {
     let grid = grids.try_get_mut(grid_id)?;
-    VehicleGrid::update_grid_physical_props(grid, parts)
+    VehicleGrid::update_physical_props(grid, parts)
 }
 
 pub fn get_grid_physical_props_by_id(
@@ -176,14 +176,14 @@ pub fn get_grid_physical_props_by_id(
 pub fn set_grid_pose(world: &mut World, grid_id: Ent, iso: Isometry2d) -> BaryResult<()> {
     debug!("Setting isometry of grid {} to {:?}", grid_id, iso);
     let grid = world.grids.try_get_mut(grid_id)?;
-    grid.particle_location = iso;
+    grid.prop.pos = iso;
     Ok(())
 }
 
 pub fn set_grid_vel(world: &mut World, grid_id: Ent, vel: Isometry2d) -> BaryResult<()> {
     debug!("Setting velocity of grid {} to {:?}", grid_id, vel);
     let grid = world.grids.try_get_mut(grid_id)?;
-    grid.velocity = vel;
+    grid.prop.vel = vel;
     Ok(())
 }
 
@@ -194,7 +194,7 @@ pub fn set_as_orbital_parent(world: &mut World, grid_id: Ent, planet_id: Ent) ->
     );
 
     let grid = world.grids.try_get_mut(grid_id)?;
-    grid.orbital_parent = Some(planet_id);
+    grid.prop.parent = Some(planet_id);
     Ok(())
 }
 
@@ -274,7 +274,7 @@ pub fn insert_part(
     }
 
     if update_props {
-        update_grid_physical_props_by_id(grid_id, &mut world.grids, &mut world.parts)?;
+        update_physical_props_by_id(grid_id, &mut world.grids, &mut world.parts)?;
     }
 
     Ok(part_id)
@@ -336,7 +336,7 @@ pub fn destroy_part_without_integrity_check(
     }
 
     if update_props {
-        update_grid_physical_props_by_id(grid_id, &mut world.grids, &mut world.parts)?;
+        update_physical_props_by_id(grid_id, &mut world.grids, &mut world.parts)?;
     }
 
     Ok((instance, grid_id))
@@ -347,7 +347,7 @@ pub fn duplicate_part_to_new_grid(world: &mut World, part_id: Ent) -> BaryResult
     let grid = world.grids.try_get(part.grid_id)?;
     let new_name = format!("{}-debris", grid.name);
     let new_part_pose = grid.origin() * part.region.origin_isometry();
-    let new_grid_vel = grid.velocity + Isometry2d::new(randvec(1.0, 3.0), rand(-0.1, 0.1));
+    let new_grid_vel = grid.prop.vel + Isometry2d::new(randvec(1.0, 3.0), rand(-0.1, 0.1));
     let proto = world.prototypes.try_get(part.prototype)?;
     let instance = PartInstance {
         name: proto.name.clone(),
@@ -412,7 +412,7 @@ pub fn split_grid_if_necessary(world: &mut World, grid_id: Ent) -> BaryResult<Ve
     }
 
     for id in &ids {
-        update_grid_physical_props_by_id(*id, &mut world.grids, &mut world.parts)?;
+        update_physical_props_by_id(*id, &mut world.grids, &mut world.parts)?;
     }
 
     for island in &islands {
@@ -427,7 +427,7 @@ pub fn split_grid_if_necessary(world: &mut World, grid_id: Ent) -> BaryResult<Ve
         let pose = grid.origin() * part.region.origin_isometry();
         let delta = pose.translation - old_pose.translation;
         info!("Position of {}: {:?}, was {:?}", key_part, pose, old_pose);
-        grid.particle_location.translation -= delta;
+        grid.prop.pos.translation -= delta;
     }
 
     Ok(ids)
@@ -440,8 +440,8 @@ pub fn rebuild_index_from_island(
     name: String,
 ) -> BaryResult<VehicleGrid> {
     let mut dst = VehicleGrid::with_name(name, None);
-    dst.particle_location = src.particle_location;
-    dst.velocity = src.velocity;
+    dst.prop.pos = src.prop.pos;
+    dst.prop.vel = src.prop.vel;
     for part_id in island.iter().copied() {
         let part = parts.try_get(part_id)?;
         dst.parts_mass += part.mass;
@@ -673,12 +673,12 @@ pub fn get_grid_origin(grids: &Components<VehicleGrid>, grid_id: Ent) -> Option<
 
 pub fn grid_pose(grids: &Components<VehicleGrid>, grid_id: Ent) -> Option<Isometry2d> {
     let grid = grids.try_get(grid_id).ok()?;
-    Some(grid.particle_location)
+    Some(grid.prop.pos)
 }
 
 pub fn grid_vel(grids: &Components<VehicleGrid>, grid_id: Ent) -> Option<Isometry2d> {
     let grid = grids.try_get(grid_id).ok()?;
-    Some(grid.velocity)
+    Some(grid.prop.vel)
 }
 
 pub fn part_pose(
@@ -1150,7 +1150,7 @@ pub fn spawn_grid_with_bp_id(
     let bp = get_blueprint_by_id(&world.blueprints, bp_id)
         .ok_or(BaryError::BadBlueprint)?
         .clone();
-    VehicleGrid::spawn_grid_from_blueprint(world, grid_name, Some(bp_id), &bp)
+    VehicleGrid::spawn_from_blueprint(world, grid_name, Some(bp_id), &bp)
 }
 
 pub fn spawn_grid_with_random_name(
@@ -1283,7 +1283,7 @@ pub fn merge_grids(
     parent.lights.extend(child.lights);
     parent.pipes.extend(child.pipes);
 
-    VehicleGrid::update_grid_physical_props(parent, &mut world.parts)?;
+    VehicleGrid::update_physical_props(parent, &mut world.parts)?;
 
     for cpu_id in &parent.computers {
         let computer = world.computers.try_get_mut(*cpu_id)?;
@@ -1329,7 +1329,7 @@ fn sys_update_transmissions(world: &mut World, events: &mut Sender<SimulationEve
                 continue;
             }
 
-            let p = grid.particle_location.tr();
+            let p = grid.prop.pos.tr();
             let d = tr.origin().distance(p);
             if inner <= d && d < outer && !tr.is_response() {
                 let rt = ReceivedTransmission {
@@ -1356,7 +1356,7 @@ fn sys_update_transmissions(world: &mut World, events: &mut Sender<SimulationEve
     // for (grid_id, grid) in world.grids.iter() {
     //     if chance(0.0001) {
     //         let msg = format!("Hello world, my name is {}", grid.name);
-    //         let pos = grid.particle_location.tr();
+    //         let pos = grid.prop.pos.tr();
     //         let tr = RadioTransmission::new(pos)
     //             .with_range(30000.0)
     //             .with_source(*grid_id)
@@ -1492,11 +1492,7 @@ mod tests {
             assert_eq!(w1.ticks, w2.ticks);
 
             for (g1, g2) in w1.grids.values().zip(w2.grids.values()) {
-                assert_eq!(
-                    g1.particle_location, g2.particle_location,
-                    "Failed on tick {}",
-                    w1.ticks
-                );
+                assert_eq!(g1.prop.pos, g2.prop.pos, "Failed on tick {}", w1.ticks);
             }
         }
     }
@@ -1637,7 +1633,7 @@ mod tests {
             grid.origin(),
             (-0.5037421751791923, -0.16005845248278738, 0.3).into()
         );
-        assert_eq!(grid.particle_location, (0.0, 0.0, 0.3).into());
+        assert_eq!(grid.prop.pos, (0.0, 0.0, 0.3).into());
 
         let mut gt_part_coords = BTreeMap::new();
         for (part_id, part) in world.parts.iter() {

@@ -152,14 +152,8 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
             spawn_random_asteroid(world, iso, radius, seed);
             Ok(())
         }
-        WorldDelta::SpawnPlanet {
-            name,
-            iso,
-            vel,
-            mass,
-            radius,
-        } => {
-            spawn_planet(world, name, iso, vel, mass, radius, None);
+        WorldDelta::SpawnPlanet(planet) => {
+            Planet::spawn(world, planet);
             Ok(())
         }
         WorldDelta::RemoveTerrainTile { asteroid, tile } => {

@@ -4,7 +4,7 @@ use bary_orbital::TerrainMaterial;
 use bary_parts::BlueprintId;
 use serde::{Deserialize, Serialize};
 
-use crate::{GlobalTileIndex, PlayerControls, TimedInstruction};
+use crate::{GlobalTileIndex, Planet, PlayerControls, TimedInstruction};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub enum WorldDelta {
@@ -53,13 +53,7 @@ pub enum WorldDelta {
         radius: f32,
         seed: u32,
     },
-    SpawnPlanet {
-        name: String,
-        iso: Isometry2d,
-        vel: Isometry2d,
-        radius: f64,
-        mass: f64,
-    },
+    SpawnPlanet(Planet),
     Explode(GridLocation),
     ToggleTracking(Ent),
     RemoveTerrainTile {

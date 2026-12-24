@@ -49,6 +49,17 @@ pub fn get_world_to_screen(
     rotate(p.with_y(-p.y), camera.isometry.rotation as f32) + offset
 }
 
+pub fn get_w2s_iso(camera: &Camera, iso: Isometry2d, screen_dims: Vec2) -> (Vector2, f32) {
+    let offset = screen_dims / 2.0;
+    let p = (iso.translation - camera.isometry.translation) * camera.zoom as f64;
+    let d = rotate_f64(p, -camera.isometry.rotation);
+    let p = d.with_y(-d.y) + offset.as_dvec2();
+    (
+        Vector2::new(p.x as f32, p.y as f32),
+        -(iso.rotation - camera.isometry.rotation) as f32,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

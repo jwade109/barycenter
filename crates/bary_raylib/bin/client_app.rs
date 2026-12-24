@@ -603,8 +603,24 @@ fn draw_animations(d: &mut RaylibDrawHandle, animations: &Components<AppearingTe
     }
 }
 
-fn draw_ticks_graph(d: &mut RaylibDrawHandle, ticks: &BTreeMap<String, VecDeque<(Instant, u64)>>) {
-    d.draw_text(&format!("{:#?}", ticks), 50, 50, 24, Color::WHITE);
+fn draw_frame_time_graph(d: &mut RaylibDrawHandle, times: &[Option<Duration>]) {
+    let bar_width = d.get_render_width() as f64 / times.len() as f64;
+    let mut x = 0.0f64;
+    for time in times {
+        let Some(time) = time else {
+            continue;
+        };
+        let h = (time.as_micros() / 500) as i32;
+        let top = d.get_render_height() - h;
+        let color = if *time > Duration::from_millis(15) {
+            Color::RED
+        } else {
+            Color::BLUE
+        };
+        let rec = Rectangle::new(x as f32, top as f32, bar_width as f32, h as f32);
+        d.draw_rectangle_rec(rec, color.alpha(0.7));
+        x += bar_width;
+    }
 }
 
 fn draw(d: &mut RaylibDrawHandle, app: &mut GameApp, _ui: Tree<UiMessage>) {
@@ -630,7 +646,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (mut app, mut raylib) = GameApp::new(args, log::LevelFilter::Info)?;
 
     while !raylib.handle().window_should_close() && !app.should_exit {
-        std::thread::sleep(Duration::from_millis(10));
+        let draw_start = Instant::now();
+
+        // std::thread::sleep(Duration::from_millis(10));
 
         app.update(&raylib);
 
@@ -685,10 +703,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Color::BLACK.alpha(0.8),
             );
 
-            if app.frontend.alt_mode {
-                draw_test_circles(&mut d, &mut app.frontend.assets);
+            if app.frontend.show_debug_text {
+                draw_frame_time_graph(&mut d, &app.frontend.frame_time_buffer);
             }
         });
+
+        let draw_dur = Instant::now() - draw_start;
+
+        app.frontend.push_draw_time(draw_dur);
 
         sounds.play_sounds(std::mem::take(&mut app.frontend.sounds));
 

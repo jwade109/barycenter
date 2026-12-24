@@ -58,8 +58,8 @@ impl Computer {
 
     pub fn update_grid_info(&mut self, grid: &VehicleGrid) {
         let info = GridInfo {
-            pos: grid.particle_location,
-            vel: grid.velocity,
+            pos: grid.pos(),
+            vel: grid.vel(),
         };
 
         self.grid_info = Some(info);

@@ -1,17 +1,18 @@
 use bary_core::prelude::*;
-use bary_orbital::VehicleControl;
+use bary_orbital::{SparseOrbit, VehicleControl};
 use early_returns::{ok_or_return, some_or_return};
-use log::{error, info};
+use log::info;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Instruction, NOMINAL_DT, Planet, VehicleGrid, World, get_primary_cpu_id, set_cpu_instruction,
+    Instruction, NOMINAL_DT, Planet, Propagator, VehicleGrid, World, get_primary_cpu_id,
+    set_cpu_instruction,
 };
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 pub enum PlayerPosition {
     /// Moving in free space
-    Free { pos: Isometry2d, vel: Isometry2d },
+    Free(Propagator),
     /// Piloting a vehicle; physically inside the spacecraft
     Piloting(Ent, Isometry2d),
     /// attached to a grid, walking on the outside
@@ -29,8 +30,8 @@ impl std::fmt::Display for PlayerPosition {
             PlayerPosition::Attached { grid_id, .. } => {
                 write!(f, "Attached to grid {grid_id}")
             }
-            PlayerPosition::Free { pos, .. } => {
-                write!(f, "Flying at {}", distance_str_v(pos.tr()))
+            PlayerPosition::Free(prop) => {
+                write!(f, "Flying at {}", distance_str_v(prop.pos.tr()))
             }
             PlayerPosition::Piloting(id, ..) => {
                 write!(f, "Piloting grid {id}")
@@ -45,7 +46,6 @@ pub struct Player {
     pub username: String,
     pub pos: PlayerPosition,
     pub controls: Option<PlayerControls>,
-    pub orbital_parent: Option<Ent>,
 }
 
 impl Player {
@@ -57,13 +57,19 @@ impl Player {
     pub fn spawn_at(world: &mut World, username: String, pos: Isometry2d, vel: Isometry2d) -> Ent {
         debug_assert!(Player::find_by_name(world, &username).is_none());
 
+        let prop = Propagator {
+            pos,
+            vel,
+            parent: None,
+            orbit: None,
+        };
+
         info!("Spawning player {username}");
         let player = Player {
             is_connected: true,
             username,
-            pos: PlayerPosition::Free { pos, vel },
+            pos: PlayerPosition::Free(prop),
             controls: None,
-            orbital_parent: None,
         };
 
         world.players.spawn_new(player)
@@ -84,7 +90,6 @@ impl Player {
                 vel: Isometry2d::ZERO,
             },
             controls: None,
-            orbital_parent: None,
         };
         world.players.spawn_new(player)
     }
@@ -154,69 +159,52 @@ impl Player {
             .find_map(|(id, player)| (player.username == username).then_some(*id))
     }
 
-    pub fn set_orbital_parent(
-        world: &mut World,
-        player_id: Ent,
-        orbital_parent: Option<Ent>,
-    ) -> BaryResult<()> {
-        let player = world.players.try_get_mut(player_id)?;
-        player.orbital_parent = orbital_parent;
-        Ok(())
-    }
-
     fn update_orbital_dynamics(&mut self, planets: &Components<Planet>) {
-        if let PlayerPosition::Free { pos, vel } = &mut self.pos {
-            // TODO - stopgap.
-            // just set the orbital parent to the nearest planet, if there is one
-            self.orbital_parent = Planet::nearest(planets, pos.translation);
-            let planet_id = some_or_return!(self.orbital_parent);
-            let planet = some_or_return!(planets.get(planet_id));
-            let v = pos.translation - planet.pos.translation;
-            let accel = planet.gravity(v);
-            vel.translation += accel * NOMINAL_DT;
+        if let PlayerPosition::Free(prop) = &mut self.pos {
+            prop.propagate_orbital_numerical(planets);
         }
     }
 
     fn free_update(&mut self, planets: &Components<Planet>, grids: &Components<VehicleGrid>) {
         self.update_orbital_dynamics(planets);
 
-        let PlayerPosition::Free { pos, vel } = &mut self.pos else {
+        let PlayerPosition::Free(prop) = &mut self.pos else {
             return;
         };
 
         let ctrl = self.controls.unwrap_or_default();
         let body_fixed_dir = ctrl.to_dir();
-        let world_dir = rotate_f64(body_fixed_dir, pos.rotation);
+        let world_dir = rotate_f64(body_fixed_dir, prop.pos.rotation);
         let mut acc = Isometry2d::new(world_dir * 20.0, ctrl.a.to_i8() as f64 * 6.0);
 
         if ctrl.is_relative_braking {
             // TODO(optimization)
             let mut best: Option<(f64, DVec2)> = None;
             for grid in grids.values() {
-                let dist = grid.centroid_isometry().tr().distance(pos.tr());
+                let dist = grid.centroid_isometry().tr().distance(prop.pos.tr());
                 if dist < 1000.0 {
                     if let Some(best) = &mut best {
                         if dist < best.0 {
-                            *best = (dist, grid.velocity.tr());
+                            *best = (dist, grid.prop.vel.tr());
                         }
                     } else {
-                        best = Some((dist, grid.velocity.tr()));
+                        best = Some((dist, grid.prop.vel.tr()));
                     }
                 }
             }
 
             if let Some((_, target_vel)) = best {
-                let error = target_vel - vel.tr();
+                let error = target_vel - prop.vel.tr();
                 acc.translation += error * 3.0
             }
         }
 
-        *vel += acc * NOMINAL_DT;
-        *pos += *vel * NOMINAL_DT;
+        prop.vel += acc * NOMINAL_DT;
+        prop.pos += prop.vel * NOMINAL_DT;
 
-        pos.rotation = wrap_pi_npi_f64(pos.rotation);
+        prop.pos.rotation = wrap_pi_npi_f64(prop.pos.rotation);
 
-        vel.rotation *= 0.97;
+        prop.vel.rotation *= 0.97;
     }
 
     fn piloting_update(world: &mut World, player_id: Ent) {
@@ -226,20 +214,10 @@ impl Player {
             return;
         };
 
-        let Some(grid) = world.grids.get(grid_id) else {
-            error!("Grid that player was piloting no longer exists");
-            player.pos = PlayerPosition::Free {
-                pos: Isometry2d::ZERO,
-                vel: Isometry2d::ZERO,
-            };
-            return;
-        };
+        let grid = world.grids.get(grid_id).expect("Expected a grid");
+        let ctrl = player.controls.unwrap_or_default();
 
-        let Some(ctrl) = player.controls else {
-            return;
-        };
-
-        let rot_vel = grid.velocity.rotation;
+        let rot_vel = grid.prop.vel.rotation;
 
         let cpu_id = ok_or_return!(get_primary_cpu_id(grid_id, &world.grids));
         let mut vc = VehicleControl::default();
@@ -272,14 +250,7 @@ impl Player {
             return;
         };
 
-        let Some(grid) = world.grids.get(*grid_id) else {
-            error!("Player is attached to {grid_id}, which no longer exists");
-            player.pos = PlayerPosition::Free {
-                pos: Isometry2d::ZERO,
-                vel: Isometry2d::ZERO,
-            };
-            return;
-        };
+        let grid = world.grids.get(*grid_id).expect("Expected a grid");
 
         let vel_mag = 3.3;
 
@@ -357,9 +328,9 @@ impl Player {
             }
 
             let translation = grid.origin().in_frame(pos.tr());
-            let iso = Isometry2d::new(translation, pos.rotation - grid.particle_location.rotation);
-            let mut dv = vel - grid.velocity;
-            dv.translation = rotate_f64(dv.translation, -grid.particle_location.rotation);
+            let iso = Isometry2d::new(translation, pos.rotation - grid.prop.pos.rotation);
+            let mut dv = vel - grid.prop.vel;
+            dv.translation = rotate_f64(dv.translation, -grid.prop.pos.rotation);
             self.pos = PlayerPosition::Attached {
                 grid_id: best_id,
                 pos: iso,
@@ -372,12 +343,15 @@ impl Player {
     }
 
     fn detach(&mut self, grid: &VehicleGrid, offset: Isometry2d, mut vel: Isometry2d) {
-        let dv = rotate_f64(vel.translation, grid.particle_location.rotation);
+        let dv = rotate_f64(vel.translation, grid.prop.pos.rotation);
         vel.translation = dv;
-        self.pos = PlayerPosition::Free {
+        let prop = Propagator {
             pos: grid.origin() * offset,
-            vel: grid.velocity * vel,
+            vel: grid.prop.vel * vel,
+            parent: None,
+            orbit: None,
         };
+        self.pos = PlayerPosition::Free(prop);
     }
 
     fn pilot_if_over_cpu_otherwise_detach(
@@ -433,8 +407,8 @@ impl Player {
         let player = world.players.try_get_mut(player_id)?;
 
         match player.pos {
-            PlayerPosition::Free { pos, vel } => {
-                player.try_attach_to_nearby_grid(&world.grids, pos, vel)
+            PlayerPosition::Free(prop) => {
+                player.try_attach_to_nearby_grid(&world.grids, prop.pos, prop.vel)
             }
             PlayerPosition::Piloting(id, offset) => {
                 player.pos = PlayerPosition::Attached {

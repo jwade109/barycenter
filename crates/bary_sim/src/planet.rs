@@ -17,16 +17,14 @@ impl Planet {
         self.body.gravity(loc)
     }
 
-    /// Finds the closest planet to the sample point.
-    /// TODO - uses the raw position field of the planet,
-    /// and does not consider orbital hierarchies.
-    pub fn nearest(planets: &Components<Planet>, p: DVec2) -> Option<Ent> {
+    /// Determines which SOI a point is in.
+    pub fn get_soi(planets: &Components<Planet>, p: DVec2) -> Option<Ent> {
         let mut dist = f64::INFINITY;
         let mut best = None;
 
         for (id, planet) in planets.iter() {
             let d = planet.pos.translation.distance(p);
-            if d < dist {
+            if d < dist && d <= planet.body.soi {
                 best = Some(*id);
                 dist = d;
             }
@@ -34,26 +32,10 @@ impl Planet {
 
         best
     }
-}
 
-pub fn spawn_planet(
-    world: &mut World,
-    name: String,
-    pos: Isometry2d,
-    vel: Isometry2d,
-    mass: f64,
-    radius: f64,
-    parent: Option<Ent>,
-) -> Ent {
-    let planet = Planet {
-        name,
-        pos,
-        vel,
-        body: Body::with_mass(radius, mass, 1E6),
-        parent,
-    };
-
-    world.planets.spawn_new(planet)
+    pub fn spawn(world: &mut World, planet: Planet) -> Ent {
+        world.planets.spawn_new(planet)
+    }
 }
 
 #[cfg(test)]

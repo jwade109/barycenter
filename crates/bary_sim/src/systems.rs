@@ -15,11 +15,8 @@ pub fn sys_propagate_grid_rigid_bodies(grids: &mut Components<VehicleGrid>) {
     for grid in grids.values_mut() {
         let body_frame_accel = grid.linear_acceleration();
         let omega = grid.angular_acceleration();
-        let accel = rotate_f64(body_frame_accel, grid.particle_location.rotation);
-        grid.particle_location.translation += grid.velocity.translation * NOMINAL_DT;
-        grid.velocity.translation += accel * NOMINAL_DT;
-        grid.particle_location.rotation += grid.velocity.rotation * NOMINAL_DT;
-        grid.velocity.rotation += omega * NOMINAL_DT;
+        let accel = rotate_f64(body_frame_accel, grid.prop.pos().rotation);
+        grid.prop.propagate_linear((accel, omega).into());
     }
 }
 
@@ -309,7 +306,7 @@ mod tests {
         let expected_grid_id = world.spawner.next();
 
         // spawn that vehicle using its blueprint
-        let grid_id = VehicleGrid::spawn_grid_from_blueprint(
+        let grid_id = VehicleGrid::spawn_from_blueprint(
             &mut world,
             name.to_string(),
             Some(&name.into()),
@@ -380,8 +377,8 @@ mod tests {
         assert_eq!(id, expected_id);
 
         let grid = world.grids.try_get_mut(id).unwrap();
-        grid.particle_location.translation = DVec2::new(40.0, 156.0);
-        grid.particle_location.rotation = 30.0f64.to_radians();
+        grid.prop.pos.translation = DVec2::new(40.0, 156.0);
+        grid.prop.pos.rotation = 30.0f64.to_radians();
 
         let centroid = grid.centroid_isometry();
 
@@ -790,7 +787,7 @@ mod tests {
 
         let grid = world.grids.try_get_mut(grid_id).unwrap();
 
-        grid.particle_location.translation = DVec2::ZERO;
+        grid.prop.pos.translation = DVec2::ZERO;
 
         assert_eq!(grid.body_frame_forces.translation, DVec2::new(3500.0, 0.0));
         assert_eq!(grid.body_frame_forces.rotation, 0.0);
@@ -805,7 +802,7 @@ mod tests {
             update_world(&mut world);
         }
 
-        let iso = world.grids.try_get(grid_id).unwrap().particle_location;
+        let iso = world.grids.try_get(grid_id).unwrap().prop.pos;
 
         // this is an approximation of the following
         // continuous time kinematic equation:
@@ -877,7 +874,7 @@ mod tests {
 
         let grid = world.grids.try_get_mut(grid_id).unwrap();
 
-        grid.particle_location.translation = DVec2::ZERO;
+        grid.prop.pos.translation = DVec2::ZERO;
 
         assert_eq!(grid.center_of_mass, DVec2::new(0.5, 0.25));
 

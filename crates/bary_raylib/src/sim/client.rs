@@ -1,3 +1,4 @@
+use std::time::Duration;
 
 use crate::{
     AppearingText, Assets, EditorState, KeybindsSet, LockedState, Raylib, SceneGraph, SoundEffects,
@@ -105,6 +106,8 @@ pub struct FrontEnd {
     pub transmissions: Components<ReceivedTransmission>,
     pub animations: Components<AppearingText>,
     pub input_timer: WallTimer,
+    pub frame_time_buffer: [Option<Duration>; 500],
+    pub frame_time_idx: usize,
 }
 
 pub type ClientSpecificInfo = FrontEnd;
@@ -129,11 +132,19 @@ impl FrontEnd {
             assets,
             keybinds: load_keybinds("assets/real_keybinds.yaml"),
             input_timer: WallTimer::hz(20),
+            frame_time_buffer: [None; 500],
+            frame_time_idx: 0,
         }
     }
 
     pub fn update(&mut self) {
         self.animations.retain(|_, anim| anim.should_remain());
+    }
+
+    pub fn push_draw_time(&mut self, dur: Duration) {
+        let i = self.frame_time_idx;
+        self.frame_time_idx = (self.frame_time_idx + 1) % self.frame_time_buffer.len();
+        self.frame_time_buffer[i] = Some(dur);
     }
 
     /// Toggles whether the debug menu is shown.

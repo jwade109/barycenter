@@ -2,11 +2,11 @@ use bary_core::prelude::*;
 use bary_orbital::SparseOrbit;
 use bary_parts::*;
 use early_returns::some_or_continue;
-use log::{debug, error, info, warn};
+use log::{debug, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use crate::{NOMINAL_DT, Part, Planet, RadioTransmission, World, insert_part, insert_pipe_at_c};
+use crate::{NOMINAL_DT, Part, Planet, Propagator, RadioTransmission, World, insert_part};
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PropagatorType {
@@ -20,8 +20,6 @@ pub struct VehicleGrid {
     pub blueprint: Option<BlueprintId>,
     pub parts_mass: Mass,
     pub center_of_mass: DVec2,
-    pub particle_location: Isometry2d,
-    pub velocity: Isometry2d,
     pub body_frame_forces: Isometry2d,
     pub parts: BTreeSet<Ent>,
     pub thrusters: BTreeSet<Ent>,
@@ -35,12 +33,11 @@ pub struct VehicleGrid {
 
     // TODO this is not tested in any way.
     occupancy: BTreeMap<(i32, i32), PartOccupancy>,
-    pub orbital_parent: Option<Ent>,
 
     pub(crate) transmission_inbox: VecDeque<RadioTransmission>,
     pub(crate) controlled_by: Option<String>,
 
-    pub orbit: Option<SparseOrbit>,
+    pub(crate) prop: Propagator,
     pub(crate) propagator: PropagatorType,
     pub(crate) orbit_delta: Nanotime,
 }
@@ -48,6 +45,22 @@ pub struct VehicleGrid {
 impl VehicleGrid {
     pub fn empty() -> Self {
         Self::with_name("", None)
+    }
+
+    pub fn pos(&self) -> Isometry2d {
+        self.prop.pos
+    }
+
+    pub fn vel(&self) -> Isometry2d {
+        self.prop.vel
+    }
+
+    pub fn orbital_parent(&self) -> Option<Ent> {
+        self.prop.parent
+    }
+
+    pub fn orbit(&self) -> Option<SparseOrbit> {
+        self.prop.orbit
     }
 
     pub fn can_insert_part(&self, pl: GridRegion, layer: PartLayer) -> bool {
@@ -70,7 +83,7 @@ impl VehicleGrid {
     }
 
     pub fn origin(&self) -> Isometry2d {
-        self.particle_location.offset(-self.center_of_mass)
+        self.prop.pos.offset(-self.center_of_mass)
     }
 
     pub fn receive_transmission(&mut self, rt: RadioTransmission) {
@@ -86,8 +99,6 @@ impl VehicleGrid {
             blueprint: bp_id,
             parts_mass: Mass::ZERO,
             center_of_mass: DVec2::ZERO,
-            particle_location: Isometry2d::ZERO,
-            velocity: Isometry2d::ZERO,
             body_frame_forces: Isometry2d::ZERO,
             parts: BTreeSet::new(),
             thrusters: BTreeSet::new(),
@@ -96,12 +107,16 @@ impl VehicleGrid {
             pipes: BTreeSet::new(),
             vehicle_bounds: (IVec2::ZERO, IVec2::ZERO),
             occupancy: BTreeMap::new(),
-            orbital_parent: None,
             transmission_inbox: VecDeque::new(),
             controlled_by: None,
-            orbit: None,
             propagator: PropagatorType::Numerical,
             orbit_delta: Nanotime::ZERO,
+            prop: Propagator {
+                pos: Isometry2d::ZERO,
+                vel: Isometry2d::ZERO,
+                parent: None,
+                orbit: None,
+            },
         }
     }
 
@@ -250,16 +265,15 @@ impl VehicleGrid {
         for grid in world.grids.values_mut() {
             match grid.propagator {
                 PropagatorType::Keplerian => {
-                    let parent = grid.orbital_parent.unwrap();
+                    let parent = grid.orbital_parent().unwrap();
                     let parent = world.planets.get(parent).unwrap();
                     let dt = Nanotime::millis(1000 / 50);
                     grid.orbit_delta += dt;
-                    if let Some(orbit) = grid.orbit {
+                    if let Some(orbit) = grid.orbit() {
                         match orbit.pv(grid.orbit_delta) {
                             Ok(pv) => {
-                                grid.particle_location.translation =
-                                    pv.pos + parent.pos.translation;
-                                grid.velocity.translation = pv.vel + parent.vel.translation;
+                                grid.prop.pos.translation = pv.pos + parent.pos.translation;
+                                grid.prop.vel.translation = pv.vel + parent.vel.translation;
                             }
                             Err(uldata) => {
                                 log::error!("Failed to get orbit PV: {uldata:?}");
@@ -269,20 +283,20 @@ impl VehicleGrid {
                     }
                 }
                 PropagatorType::Numerical => {
-                    let planet_id = some_or_continue!(grid.orbital_parent);
+                    let planet_id = some_or_continue!(grid.orbital_parent());
                     let planet = some_or_continue!(world.planets.get(planet_id));
-                    let v = grid.particle_location.translation - planet.pos.translation;
+                    let v = grid.prop.pos.translation - planet.pos.translation;
                     let accel = planet.gravity(v);
-                    grid.velocity.translation += accel * NOMINAL_DT;
+                    grid.prop.vel.translation += accel * NOMINAL_DT;
 
-                    let pos = grid.particle_location.tr() - planet.pos.tr();
-                    let vel = grid.velocity.tr() - planet.vel.tr();
+                    let pos = grid.prop.pos.tr() - planet.pos.tr();
+                    let vel = grid.prop.vel.tr() - planet.vel.tr();
 
                     if let Some(orbit) =
                         SparseOrbit::from_pv((pos, vel), planet.body, Nanotime::zero())
                     {
                         grid.orbit_delta = Nanotime::ZERO;
-                        grid.orbit = Some(orbit);
+                        grid.prop.orbit = Some(orbit);
                         grid.propagator = PropagatorType::Keplerian;
                         log::info!("Switching to keplerian propagator")
                     }
@@ -321,8 +335,8 @@ impl VehicleGrid {
                 let q = second.centroid_isometry().tr();
                 let r = q - p;
 
-                let u = first.velocity.tr();
-                let v = second.velocity.tr();
+                let u = first.prop.vel.tr();
+                let v = second.prop.vel.tr();
                 let w = v - u;
 
                 let moving_towards = w.dot(r) < 0.0;
@@ -350,9 +364,9 @@ impl VehicleGrid {
 
         for col in collisions {
             let grid = world.grids.try_get_mut(col.primary).unwrap();
-            grid.velocity.translation += col.delta_vel;
+            grid.prop.vel.translation += col.delta_vel;
             let grid = world.grids.try_get_mut(col.secondary).unwrap();
-            grid.velocity.translation -= col.delta_vel;
+            grid.prop.vel.translation -= col.delta_vel;
             warn!("Collision: {col:?}");
         }
     }
@@ -377,25 +391,15 @@ impl VehicleGrid {
         Ok(())
     }
 
-    pub(crate) fn set_propagator(
-        world: &mut World,
-        grid_id: Ent,
-        propagator: PropagatorType,
-    ) -> BaryResult<()> {
-        let grid = world.grids.try_get_mut(grid_id)?;
-        grid.propagator = propagator;
-        Ok(())
-    }
-
     pub(crate) fn time_warp(grid: &mut Self, planets: &Components<Planet>, delta_time: Nanotime) {
         if grid.propagator != PropagatorType::Keplerian {
             return;
         }
 
-        let Some(orbit) = grid.orbit else {
+        let Some(orbit) = grid.orbit() else {
             return;
         };
-        let Some(parent) = grid.orbital_parent else {
+        let Some(parent) = grid.orbital_parent() else {
             return;
         };
 
@@ -408,11 +412,11 @@ impl VehicleGrid {
             return;
         };
 
-        grid.particle_location.translation = pv.pos + planet.pos.translation;
-        grid.velocity.translation = pv.vel + planet.vel.translation;
+        grid.prop.pos.translation = pv.pos + planet.pos.translation;
+        grid.prop.vel.translation = pv.vel + planet.vel.translation;
     }
 
-    pub(crate) fn update_grid_physical_props(
+    pub(crate) fn update_physical_props(
         grid: &mut VehicleGrid,
         parts: &mut Components<Part>,
     ) -> BaryResult<()> {
@@ -430,7 +434,7 @@ impl VehicleGrid {
 
         let delta = com - old_com;
 
-        grid.particle_location.translation += rotate_f64(delta, grid.particle_location.rotation);
+        grid.prop.pos.translation += rotate_f64(delta, grid.prop.pos.rotation);
         grid.parts_mass = mass;
         grid.center_of_mass = com;
 
@@ -457,7 +461,7 @@ impl VehicleGrid {
     }
 
     /// Spawns a grid according to the given blueprint.
-    pub fn spawn_grid_from_blueprint(
+    pub fn spawn_from_blueprint(
         world: &mut World,
         grid_name: impl Into<String>,
         bp_id: Option<&BlueprintId>,
@@ -496,7 +500,7 @@ impl VehicleGrid {
 
         let grid = world.grids.try_get_mut(grid_id)?;
 
-        VehicleGrid::update_grid_physical_props(grid, &mut world.parts)?;
+        VehicleGrid::update_physical_props(grid, &mut world.parts)?;
 
         Ok(grid_id)
     }

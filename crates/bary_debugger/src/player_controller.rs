@@ -89,7 +89,7 @@ impl PlayerController {
     fn select_a_player_ui(&mut self, ui: &mut egui::Ui, world: &World) {
         for (id, player) in world.players.iter() {
             let pos = match &player.pos {
-                PlayerPosition::Free { pos, .. } => distance_str_v(pos.tr()),
+                PlayerPosition::Free(prop) => distance_str_v(prop.pos().tr()),
                 PlayerPosition::Piloting(id, _) => {
                     format!("Piloting {id}")
                 }

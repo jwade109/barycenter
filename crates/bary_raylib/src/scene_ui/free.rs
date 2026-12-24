@@ -56,13 +56,13 @@ fn make_docking_ui(ui: &mut UiBuilder, docking: &DockingInterface, world: &World
     let parent = world.grids.try_get(docking.parent.grid_id).ok()?;
     let child = world.grids.try_get(docking.child.grid_id).ok()?;
 
-    let u = parent.particle_location.translation;
-    let v = child.particle_location.translation;
+    let u = parent.pos().translation;
+    let v = child.pos().translation;
 
     let sep = u.distance(v);
 
-    let u = parent.velocity.translation;
-    let v = child.velocity.translation;
+    let u = parent.vel().translation;
+    let v = child.vel().translation;
 
     let vel = u.distance(v);
 

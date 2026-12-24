@@ -346,10 +346,10 @@ impl App {
             self.comparator.update_local(&self.world);
 
             for (id, player) in self.world.players.iter() {
-                if let PlayerPosition::Free { pos, .. } = &player.pos {
+                if let PlayerPosition::Free(prop) = &player.pos {
                     let name = format!("player_{}_{}", id, player.username);
-                    let x = pos.tr().x;
-                    let y = pos.tr().y;
+                    let x = prop.pos().tr().x;
+                    let y = prop.pos().tr().y;
                     self.pos.add(&name, x, y);
                 }
             }

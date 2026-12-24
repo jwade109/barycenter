@@ -20,16 +20,8 @@ enum WorldBuilderCommand {
     InsertPipe(PartCoord, PartCoord),
     SetRecipe(PartCoord, RecipeListing),
     SpawnAsteroid(Isometry2d, f32, u32),
-    SpawnPlanet {
-        name: String,
-        pos: Isometry2d,
-        vel: Isometry2d,
-        radius: f64,
-        mass: f64,
-    },
-    SpawnPlayer {
-        username: String,
-    },
+    SpawnPlanet(Planet),
+    SpawnPlayer { username: String },
     LoadInstruction(TimedInstruction),
     SetAttitudePD(f64, f64),
     PilotShip,
@@ -125,25 +117,6 @@ impl WorldBuilder {
 
     pub fn command(mut self, action: WorldDelta) -> Self {
         let cmd = WorldBuilderCommand::ModifyWorld(action);
-        self.commands.push(cmd);
-        self
-    }
-
-    pub fn planet(
-        mut self,
-        name: impl Into<String>,
-        p: impl Into<Isometry2d>,
-        v: impl Into<Isometry2d>,
-        mass: f64,
-        r: f64,
-    ) -> Self {
-        let cmd = WorldBuilderCommand::SpawnPlanet {
-            name: name.into(),
-            pos: p.into(),
-            vel: v.into(),
-            radius: r,
-            mass,
-        };
         self.commands.push(cmd);
         self
     }
@@ -262,19 +235,10 @@ impl WorldBuilder {
             }
             WorldBuilderCommand::SpawnPlayer { username } => {
                 let player_id = Player::allocate(world, &username);
-                if let Some(id) = self.cursor_planet {
-                    _ = Player::set_orbital_parent(world, player_id, Some(id));
-                }
                 self.cursor_player = Some(player_id);
             }
-            WorldBuilderCommand::SpawnPlanet {
-                name,
-                pos,
-                vel,
-                mass,
-                radius,
-            } => {
-                let id = spawn_planet(world, name, pos, vel, mass, radius, self.cursor_planet);
+            WorldBuilderCommand::SpawnPlanet(planet) => {
+                let id = Planet::spawn(world, planet);
                 self.cursor_planet = Some(id);
             }
             WorldBuilderCommand::LoadInstruction(ti) => {
@@ -325,7 +289,7 @@ impl WorldBuilder {
         let commands = self.commands.clone();
 
         for cmd in &commands {
-            println!("{:?}", cmd);
+            debug!("{:?}", cmd);
         }
 
         for cmd in commands {

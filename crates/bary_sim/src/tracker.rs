@@ -62,12 +62,12 @@ impl Tracker {
             if let Ok(grid) = world.grids.try_get(*id) {
                 tracker.add(
                     grid.origin(),
-                    grid.particle_location,
+                    grid.prop.pos,
                     grid.centroid_isometry(),
                 );
             } else if let Ok(player) = world.players.try_get(*id) {
-                if let PlayerPosition::Free { pos, .. } = player.pos {
-                    tracker.add(pos, pos, pos);
+                if let PlayerPosition::Free(prop) = player.pos {
+                    tracker.add(prop.pos, prop.pos, prop.pos);
                 }
             } else {
                 to_despawn.insert(*id);

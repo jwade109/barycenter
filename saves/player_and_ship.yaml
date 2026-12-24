@@ -1,5 +1,7 @@
 - !LoadBlueprint ["bellerophon", 0]
-- !LoadBlueprint ["pollux", 0]
+- !LoadBlueprint ["pollux", 2]
+- !LoadBlueprint ["remora", 0]
+- !LoadBlueprint ["foundation", 0]
 
 - !SpawnPlanet
     name: Lado
@@ -9,21 +11,19 @@
     vel:
       translation: [0, 0]
       rotation: 0
-    radius: 10000
-    mass: 300000000000000000
+    body:
+      radius: 10000
+      mu: 20000000
+      soi: 16000
 
 - !SpawnShip [["bellerophon", 0], "Barry", { translation: [12000, 0], rotation: 0.0 }]
-- !SetVelocity { translation: [0, 45], rotation: 0.02 }
+- !SetVelocity { translation: [0, 45], rotation: -0.1 }
 
-# - !SpawnPlayer
-#     username: "kim_mcbudget"
-#     pos: { translation: [12000, 0], rotation: 0.3 }
-#     vel: { translation: [0, 45], rotation: 0.3 }
+- !SpawnShip [["pollux", 2], "Polly", { translation: [12020, 50], rotation: 1.6 }]
+- !SetVelocity { translation: [-0.1, 45], rotation: 0.0 }
 
-# - !PilotShip
-
-- !SpawnShip [["pollux", 0], "Polly", { translation: [12000, 50], rotation: 0.0 }]
-- !SetVelocity { translation: [-0.1, 45], rotation: 0.00 }
-
-- !SpawnShip [["pollux", 0], "Polly", { translation: [12000, 100], rotation: 0.0 }]
+- !SpawnShip [["remora", 0], "Ronny", { translation: [12020, 20], rotation: 0.2 }]
 - !SetVelocity { translation: [-0.1, 45], rotation: 0.2 }
+
+- !SpawnShip [["foundation", 0], "Franny", { translation: [11940, 0], rotation: 0.5 }]
+- !SetVelocity { translation: [-0.1, 45], rotation: 0.0 }
