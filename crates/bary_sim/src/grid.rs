@@ -39,7 +39,6 @@ pub struct VehicleGrid {
 
     pub(crate) prop: Propagator,
     pub(crate) propagator: PropagatorType,
-    pub(crate) orbit_delta: Nanotime,
 }
 
 impl VehicleGrid {
@@ -110,12 +109,12 @@ impl VehicleGrid {
             transmission_inbox: VecDeque::new(),
             controlled_by: None,
             propagator: PropagatorType::Numerical,
-            orbit_delta: Nanotime::ZERO,
             prop: Propagator {
                 pos: Isometry2d::ZERO,
                 vel: Isometry2d::ZERO,
                 parent: None,
                 orbit: None,
+                orbit_delta: Nanotime::ZERO,
             },
         }
     }
@@ -268,9 +267,9 @@ impl VehicleGrid {
                     let parent = grid.orbital_parent().unwrap();
                     let parent = world.planets.get(parent).unwrap();
                     let dt = Nanotime::millis(1000 / 50);
-                    grid.orbit_delta += dt;
+                    grid.prop.orbit_delta += dt;
                     if let Some(orbit) = grid.orbit() {
-                        match orbit.pv(grid.orbit_delta) {
+                        match orbit.pv(grid.prop.orbit_delta) {
                             Ok(pv) => {
                                 grid.prop.pos.translation = pv.pos + parent.pos.translation;
                                 grid.prop.vel.translation = pv.vel + parent.vel.translation;
@@ -295,7 +294,7 @@ impl VehicleGrid {
                     if let Some(orbit) =
                         SparseOrbit::from_pv((pos, vel), planet.body, Nanotime::zero())
                     {
-                        grid.orbit_delta = Nanotime::ZERO;
+                        grid.prop.orbit_delta = Nanotime::ZERO;
                         grid.prop.orbit = Some(orbit);
                         grid.propagator = PropagatorType::Keplerian;
                         log::info!("Switching to keplerian propagator")
@@ -405,9 +404,9 @@ impl VehicleGrid {
 
         let planet = planets.get(parent).unwrap();
 
-        grid.orbit_delta += delta_time;
+        grid.prop.orbit_delta += delta_time;
 
-        let Ok(pv) = orbit.pv(grid.orbit_delta) else {
+        let Ok(pv) = orbit.pv(grid.prop.orbit_delta) else {
             log::error!("Failed to propagate orbit");
             return;
         };

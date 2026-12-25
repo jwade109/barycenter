@@ -11,6 +11,7 @@ pub struct Propagator {
     pub(crate) orbit: Option<SparseOrbit>,
     pub(crate) pos: Isometry2d,
     pub(crate) vel: Isometry2d,
+    pub(crate) orbit_delta: Nanotime,
 }
 
 impl Propagator {

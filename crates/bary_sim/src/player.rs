@@ -1,7 +1,7 @@
 use bary_core::prelude::*;
 use bary_orbital::{SparseOrbit, VehicleControl};
 use early_returns::{ok_or_return, some_or_return};
-use log::info;
+use log::{info, warn};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -62,6 +62,7 @@ impl Player {
             vel,
             parent: None,
             orbit: None,
+            orbit_delta: Nanotime::ZERO,
         };
 
         info!("Spawning player {username}");
@@ -204,7 +205,9 @@ impl Player {
 
         prop.pos.rotation = wrap_pi_npi_f64(prop.pos.rotation);
 
-        prop.vel.rotation *= 0.97;
+        if ctrl.a == JoystickPosition::Zero {
+            prop.vel.rotation *= 0.9;
+        }
     }
 
     fn piloting_update(world: &mut World, player_id: Ent) {
@@ -296,19 +299,19 @@ impl Player {
         pos: DVec2,
         radius: Option<f64>,
     ) -> Option<(Ent, f64)> {
-        let mut best: Option<(Ent, f64)> = None;
+        let mut best_d = f64::INFINITY;
+        let mut best_id = None;
+
         for (grid_id, grid) in grids.iter() {
             let dist = grid.centroid_isometry().tr().distance(pos);
             if dist < radius.unwrap_or(grid.bounding_radius() as f64) {
-                if let Some((id, best)) = &mut best {
-                    *id = *grid_id;
-                    *best = dist;
-                } else {
-                    best = Some((*grid_id, dist));
+                if dist < best_d && dist < radius.unwrap_or(grid.bounding_radius() as f64) {
+                    best_id = Some(*grid_id);
+                    best_d = dist;
                 }
             }
         }
-        best
+        best_id.map(|b| (b, best_d))
     }
 
     fn try_attach_to_nearby_grid(
@@ -317,9 +320,10 @@ impl Player {
         pos: Isometry2d,
         vel: Isometry2d,
     ) -> BaryResult<Ent> {
-        let best = Self::get_nearest_grid_within(grids, pos.tr(), Some(20.0));
+        let best = Self::get_nearest_grid_within(grids, pos.tr(), Some(100.0));
         if let Some((best_id, _)) = best {
-            let grid = grids.try_get(best_id)?;
+            let grid = grids.get(best_id).expect("Expected a grid");
+            info!("Attempting to attach to grid {best_id} {}", grid.name);
 
             let grid_local = grid.origin().in_frame(pos.translation);
             let p = PartCoord::from_meters_floored(grid_local);
@@ -338,18 +342,27 @@ impl Player {
             };
             Ok(best_id)
         } else {
+            warn!("No grid nearby!");
             Err(BaryError::Generic("Failed to enter".into()))
         }
     }
 
+    /// Detach the player from the provided grid. The coordinates ()
     fn detach(&mut self, grid: &VehicleGrid, offset: Isometry2d, mut vel: Isometry2d) {
         let dv = rotate_f64(vel.translation, grid.prop.pos.rotation);
         vel.translation = dv;
+
+        // TODO this probably isn't right.
+        let omega = grid.prop.vel.rotation;
+        let rot_vel = rotate_f64(offset.translation * omega, PI_64 / 2.0);
+        vel.translation += rot_vel;
+
         let prop = Propagator {
             pos: grid.origin() * offset,
             vel: grid.prop.vel * vel,
             parent: None,
             orbit: None,
+            orbit_delta: Nanotime::ZERO,
         };
         self.pos = PlayerPosition::Free(prop);
     }

@@ -1,0 +1,7 @@
+name: Container
+parts:
+- partname: container
+  pos:
+  - 0
+  - 0
+  rot: East

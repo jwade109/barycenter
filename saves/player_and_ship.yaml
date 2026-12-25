@@ -2,6 +2,7 @@
 - !LoadBlueprint ["pollux", 2]
 - !LoadBlueprint ["remora", 0]
 - !LoadBlueprint ["foundation", 0]
+- !LoadBlueprint ["container", 0]
 
 - !SpawnPlanet
     name: Lado
@@ -14,16 +15,19 @@
     body:
       radius: 10000
       mu: 20000000
-      soi: 16000
+      soi: 40000
 
 - !SpawnShip [["bellerophon", 0], "Barry", { translation: [12000, 0], rotation: 0.0 }]
-- !SetVelocity { translation: [0, 45], rotation: -0.1 }
+- !SetVelocity { translation: [0, 45], rotation: -0.4 }
 
 - !SpawnShip [["pollux", 2], "Polly", { translation: [12020, 50], rotation: 1.6 }]
-- !SetVelocity { translation: [-0.1, 45], rotation: 0.0 }
+- !SetVelocity { translation: [-0.1, 47], rotation: 0.0 }
 
 - !SpawnShip [["remora", 0], "Ronny", { translation: [12020, 20], rotation: 0.2 }]
 - !SetVelocity { translation: [-0.1, 45], rotation: 0.2 }
 
 - !SpawnShip [["foundation", 0], "Franny", { translation: [11940, 0], rotation: 0.5 }]
 - !SetVelocity { translation: [-0.1, 45], rotation: 0.0 }
+
+- !SpawnShip [["container", 0], "Charles", { translation: [12000, 30], rotation: 0.9 }]
+- !SetVelocity { translation: [0.0, 45], rotation: 0.6 }

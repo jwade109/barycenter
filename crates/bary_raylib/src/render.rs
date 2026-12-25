@@ -342,7 +342,14 @@ fn draw_orbit(d: &mut RaylibDrawHandle, planet_pos: DVec2, orbit: &SparseOrbit, 
     let mut iso = Isometry2d::new(planet_pos, 0.0).offset(orbit.center());
     iso.rotation = orbit.arg_periapsis;
     if orbit.is_hyperbolic() {
-        draw_hyperbola(d, iso, orbit.periapsis_r(), orbit.ecc(), color);
+        draw_hyperbola(
+            d,
+            iso,
+            orbit.semi_major_axis,
+            orbit.semi_minor_axis(),
+            orbit.ecc(),
+            color,
+        );
         return;
     }
     let dims = DVec2::new(orbit.semi_major_axis, orbit.semi_minor_axis()) * 2.0;
@@ -910,7 +917,8 @@ pub fn draw_selected_grid_info(d: &mut RaylibDrawHandle, client: &FrontEnd, worl
                 labels.push(Some("".into()));
                 let rp = orbit.periapsis_r();
                 let ra = orbit.apoapsis_r();
-                labels.push(Some(format!("OBT   {:>15.6}{:>15.6}", rp, ra)));
+                let e = orbit.ecc();
+                labels.push(Some(format!("OBT   {:>15.6}{:>15.6}{:>5.2}", rp, ra, e)));
             }
 
             labels
@@ -1508,14 +1516,26 @@ pub fn draw_circle(d: &mut RaylibDrawHandle, p: impl Into<DVec2>, r: impl Into<f
     d.draw_circle_lines_v(center, r.into() as f32, color);
 }
 
-pub fn draw_hyperbola(d: &mut RaylibDrawHandle, iso: Isometry2d, r_p: f64, e: f64, color: Color) {
-    let points = linspace_f64(-PI_64 / 2.0, PI_64 / 2.0, 500)
+pub fn draw_hyperbola(
+    d: &mut RaylibDrawHandle,
+    iso: Isometry2d,
+    a: f64,
+    b: f64,
+    e: f64,
+    color: Color,
+) {
+    let amax = (-1.0 / e).acos() - 0.04;
+    let amin = -amax;
+    let p = b.powi(2) / a;
+    let points = linspace_f64(amin, amax, 500)
         .into_iter()
         .map(|a| {
-            let r = e * r_p / (1.0 - e * a.cos());
-            let x = r * a.cos();
+            let r = p / (1.0 + e * a.cos());
+            let x = -r * a.cos();
             let y = r * a.sin();
-            glam_to_raylib_swap_y(iso.offset(DVec2::new(x, y)).tr())
+            let p = DVec2::new(x, y);
+            let p = rotate_f64(p, iso.rotation);
+            glam_to_raylib_swap_y(p)
         })
         .collect::<Vec<_>>();
 
