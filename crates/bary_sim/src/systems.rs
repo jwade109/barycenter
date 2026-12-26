@@ -10,16 +10,6 @@ pub(crate) fn sys_update_ring_particles(particles: &mut Vec<Particle>, current_t
     particles.retain(|p| p.is_alive(current_tick));
 }
 
-/// Updates vehicle rigid body physics.
-pub fn sys_propagate_grid_rigid_bodies(grids: &mut Components<VehicleGrid>) {
-    for grid in grids.values_mut() {
-        let body_frame_accel = grid.linear_acceleration();
-        let omega = grid.angular_acceleration();
-        let accel = rotate_f64(body_frame_accel, grid.prop.pos().rotation);
-        grid.prop.propagate_linear((accel, omega).into());
-    }
-}
-
 pub fn sys_propagate_planets(planets: &mut Components<Planet>) {
     let mut pos = BTreeMap::new();
     for (id, planet) in planets.iter() {

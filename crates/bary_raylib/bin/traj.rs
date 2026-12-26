@@ -15,18 +15,9 @@ struct Args {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct SimSpec {
     ship_name: String,
-    instructions: Vec<TimedInstruction>,
+    instruction: Instruction,
     ticks_per_epoch: u64,
-}
-
-impl SimSpec {
-    fn duration(&self) -> u64 {
-        let mut sum = 0;
-        for instr in &self.instructions {
-            sum += instr.duration.unwrap_or(0);
-        }
-        sum + 1000
-    }
+    total_ticks: u64,
 }
 
 fn load_sim_file(filename: impl AsRef<Path>) -> Result<SimSpec, Box<dyn std::error::Error>> {
@@ -48,7 +39,7 @@ struct SimEpoch {
 
 fn run_simulation(
     bp_name: &str,
-    instructions: Vec<TimedInstruction>,
+    instr: Instruction,
     ticks: u64,
     ticks_per_epoch: u64,
 ) -> Vec<SimEpoch> {
@@ -66,9 +57,7 @@ fn run_simulation(
 
     let cpu = world.computers.try_get_mut(cpu_id).unwrap();
 
-    for ti in instructions {
-        cpu.enqueue_instruction(ti);
-    }
+    cpu.set_command(instr);
 
     let mut ret = Vec::new();
 
@@ -131,8 +120,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let epochs = run_simulation(
         &spec.ship_name,
-        spec.instructions.clone(),
-        spec.duration(),
+        spec.instruction,
+        spec.total_ticks,
         spec.ticks_per_epoch,
     );
 

@@ -109,13 +109,7 @@ impl VehicleGrid {
             transmission_inbox: VecDeque::new(),
             controlled_by: None,
             propagator: PropagatorType::Numerical,
-            prop: Propagator {
-                pos: Isometry2d::ZERO,
-                vel: Isometry2d::ZERO,
-                parent: None,
-                orbit: None,
-                orbit_delta: Nanotime::ZERO,
-            },
+            prop: Propagator::new(Isometry2d::ZERO, Isometry2d::ZERO, None, None),
         }
     }
 
@@ -264,32 +258,14 @@ impl VehicleGrid {
         for grid in world.grids.values_mut() {
             match grid.propagator {
                 PropagatorType::Keplerian => {
-                    let parent = grid.orbital_parent().unwrap();
-                    let parent = world.planets.get(parent).unwrap();
-                    let dt = Nanotime::millis(1000 / 50);
-                    grid.prop.orbit_delta += dt;
-                    if let Some(orbit) = grid.orbit() {
-                        match orbit.pv(grid.prop.orbit_delta) {
-                            Ok(pv) => {
-                                grid.prop.pos.translation = pv.pos + parent.pos.translation;
-                                grid.prop.vel.translation = pv.vel + parent.vel.translation;
-                            }
-                            Err(uldata) => {
-                                log::error!("Failed to get orbit PV: {uldata:?}");
-                                grid.propagator = PropagatorType::Numerical;
-                            }
-                        }
-                    }
+                    grid.prop.propagate(&world.planets, false, &grid.name);
                 }
                 PropagatorType::Numerical => {
                     let planet_id = some_or_continue!(grid.orbital_parent());
                     let planet = some_or_continue!(world.planets.get(planet_id));
-                    let v = grid.prop.pos.translation - planet.pos.translation;
-                    let accel = planet.gravity(v);
-                    grid.prop.vel.translation += accel * NOMINAL_DT;
 
-                    let pos = grid.prop.pos.tr() - planet.pos.tr();
-                    let vel = grid.prop.vel.tr() - planet.vel.tr();
+                    let pos = grid.prop.pos.tr();
+                    let vel = grid.prop.vel.tr();
 
                     if let Some(orbit) =
                         SparseOrbit::from_pv((pos, vel), planet.body, Nanotime::zero())
@@ -413,6 +389,16 @@ impl VehicleGrid {
 
         grid.prop.pos.translation = pv.pos + planet.pos.translation;
         grid.prop.vel.translation = pv.vel + planet.vel.translation;
+    }
+
+    /// Updates vehicle rigid body physics.
+    pub fn sys_propagate_grid_rigid_bodies(grids: &mut Components<VehicleGrid>) {
+        for grid in grids.values_mut() {
+            let body_frame_accel = grid.linear_acceleration();
+            let omega = grid.angular_acceleration();
+            let accel = rotate_f64(body_frame_accel, grid.prop.pos().rotation);
+            grid.prop.propagate_linear((accel, omega).into());
+        }
     }
 
     pub(crate) fn update_physical_props(

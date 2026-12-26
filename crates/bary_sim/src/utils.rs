@@ -532,8 +532,8 @@ pub fn set_primary_computer_waypoint_c(
 ) -> BaryResult<Ent> {
     let primary_cpu_id = get_primary_cpu_id(grid_id, grids)?;
     let computer = computers.try_get_mut(primary_cpu_id)?;
-    let command = TimedInstruction::perp(Instruction::HoldPosition(waypoint.into()));
-    computer.enqueue_instruction(command);
+    let instr = Instruction::HoldPosition(waypoint.into());
+    computer.set_command(instr);
     Ok(primary_cpu_id)
 }
 
@@ -554,29 +554,25 @@ pub fn set_grid_as_drifting(world: &mut World, cpu_id: Ent) -> BaryResult<()> {
     Ok(())
 }
 
-pub fn set_cpu_instruction(world: &mut World, cpu_id: Ent, ti: TimedInstruction) -> BaryResult<()> {
+pub fn set_cpu_instruction(world: &mut World, cpu_id: Ent, instr: Instruction) -> BaryResult<()> {
     let cpu = world.computers.try_get_mut(cpu_id)?;
-    cpu.enqueue_instruction(ti);
+    cpu.set_command(instr);
     Ok(())
 }
 
 pub fn enqueue_cpu_instruction(
     world: &mut World,
     cpu_id: Ent,
-    ti: TimedInstruction,
+    instr: Instruction,
 ) -> BaryResult<()> {
     let cpu = world.computers.try_get_mut(cpu_id)?;
-    cpu.enqueue_instruction(ti);
+    cpu.set_command(instr);
     Ok(())
 }
 
-pub fn set_grid_instruction(
-    world: &mut World,
-    grid_id: Ent,
-    ti: TimedInstruction,
-) -> BaryResult<()> {
+pub fn set_grid_instruction(world: &mut World, grid_id: Ent, instr: Instruction) -> BaryResult<()> {
     let cpu_id = get_primary_cpu_id(grid_id, &world.grids)?;
-    set_cpu_instruction(world, cpu_id, ti)
+    set_cpu_instruction(world, cpu_id, instr)
 }
 
 pub fn set_grid_attitude_pd(world: &mut World, grid_id: Ent, kp: f64, kd: f64) -> BaryResult<()> {
@@ -589,10 +585,10 @@ pub fn set_grid_attitude_pd(world: &mut World, grid_id: Ent, kp: f64, kd: f64) -
 pub fn enqueue_grid_instruction(
     world: &mut World,
     grid_id: Ent,
-    ti: TimedInstruction,
+    instr: Instruction,
 ) -> BaryResult<()> {
     let cpu_id = get_primary_cpu_id(grid_id, &world.grids)?;
-    enqueue_cpu_instruction(world, cpu_id, ti)
+    enqueue_cpu_instruction(world, cpu_id, instr)
 }
 
 /// Turns the primary computer of the given grid on or off,
@@ -862,7 +858,7 @@ pub(crate) fn update_world(world: &mut World) -> WorldUpdate {
         sys_update_grid_acceleration_c(dirty_set, &mut world.grids, &world.thrusters, &world.parts);
         sys_update_computers(world);
         sys_propagate_planets(&mut world.planets);
-        sys_propagate_grid_rigid_bodies(&mut world.grids);
+        VehicleGrid::sys_propagate_grid_rigid_bodies(&mut world.grids);
         VehicleGrid::propagate_gravity(world);
         VehicleGrid::handle_collisions(world);
         sys_report_acceleration_to_cpus(world);

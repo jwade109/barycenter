@@ -22,7 +22,7 @@ enum WorldBuilderCommand {
     SpawnAsteroid(Isometry2d, f32, u32),
     SpawnPlanet(Planet),
     SpawnPlayer { username: String },
-    LoadInstruction(TimedInstruction),
+    LoadInstruction(Instruction),
     SetAttitudePD(f64, f64),
     PilotShip,
 }
@@ -241,9 +241,9 @@ impl WorldBuilder {
                 let id = Planet::spawn(world, planet);
                 self.cursor_planet = Some(id);
             }
-            WorldBuilderCommand::LoadInstruction(ti) => {
+            WorldBuilderCommand::LoadInstruction(instr) => {
                 if let Some(grid_id) = self.cursor_grid {
-                    _ = enqueue_grid_instruction(world, grid_id, ti);
+                    _ = enqueue_grid_instruction(world, grid_id, instr);
                 }
             }
             WorldBuilderCommand::SetAttitudePD(kp, kd) => {

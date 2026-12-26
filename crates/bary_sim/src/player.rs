@@ -57,13 +57,7 @@ impl Player {
     pub fn spawn_at(world: &mut World, username: String, pos: Isometry2d, vel: Isometry2d) -> Ent {
         debug_assert!(Player::find_by_name(world, &username).is_none());
 
-        let prop = Propagator {
-            pos,
-            vel,
-            parent: None,
-            orbit: None,
-            orbit_delta: Nanotime::ZERO,
-        };
+        let prop = Propagator::new(pos, vel, None, None);
 
         info!("Spawning player {username}");
         let player = Player {
@@ -162,7 +156,8 @@ impl Player {
 
     fn update_orbital_dynamics(&mut self, planets: &Components<Planet>) {
         if let PlayerPosition::Free(prop) = &mut self.pos {
-            prop.propagate_orbital_numerical(planets);
+            let is_accelerating = self.controls.unwrap_or_default() != PlayerControls::default();
+            prop.propagate(planets, is_accelerating, &self.username);
         }
     }
 
@@ -362,13 +357,8 @@ impl Player {
 
         vel.translation += grid.vel().translation;
 
-        let prop = Propagator {
-            pos: grid.origin() * offset,
-            vel: vel,
-            parent: None,
-            orbit: None,
-            orbit_delta: Nanotime::ZERO,
-        };
+        let prop = Propagator::new(grid.origin() * offset, vel, None, None);
+
         self.pos = PlayerPosition::Free(prop);
     }
 
