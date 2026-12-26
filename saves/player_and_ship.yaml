@@ -18,7 +18,7 @@
       soi: 40000
 
 - !SpawnShip [["bellerophon", 0], "Barry", { translation: [12000, 0], rotation: 0.0 }]
-- !SetVelocity { translation: [0, 45], rotation: -0.4 }
+- !SetVelocity { translation: [0, 45], rotation: 0.1 }
 
 - !SpawnShip [["pollux", 2], "Polly", { translation: [12020, 50], rotation: 1.6 }]
 - !SetVelocity { translation: [-0.1, 47], rotation: 0.0 }
@@ -27,7 +27,7 @@
 - !SetVelocity { translation: [-0.1, 45], rotation: 0.2 }
 
 - !SpawnShip [["foundation", 0], "Franny", { translation: [11940, 0], rotation: 0.5 }]
-- !SetVelocity { translation: [-0.1, 45], rotation: 0.0 }
+- !SetVelocity { translation: [-0.1, 45], rotation: 0.05 }
 
 - !SpawnShip [["container", 0], "Charles", { translation: [12000, 30], rotation: 0.9 }]
-- !SetVelocity { translation: [0.0, 45], rotation: 0.6 }
+- !SetVelocity { translation: [0.0, 45], rotation: 0.9 }

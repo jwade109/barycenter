@@ -703,7 +703,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Color::BLACK.alpha(0.8),
             );
 
-            if app.frontend.show_debug_text {
+            if app.frontend.alt_mode {
                 draw_frame_time_graph(&mut d, &app.frontend.frame_time_buffer);
             }
         });

@@ -555,6 +555,37 @@ fn get_player_pos(player: &Player, grids: &Components<VehicleGrid>) -> Option<Is
     }
 }
 
+fn draw_player_debug_info(
+    d: &mut RaylibDrawHandle,
+    player: &Player,
+    world: &World,
+    frontend: &FrontEnd,
+    camera: &Camera,
+) {
+    let Some(iso) = get_player_pos(player, &world.grids) else {
+        return;
+    };
+
+    let vel = match player.pos {
+        PlayerPosition::Attached { grid_id, pos, vel } => {
+            let grid = world.grids.get(grid_id).expect("Expected a grid");
+            let com_offset = pos.translation - grid.center_of_mass;
+            let added_vel = rotate_f64(
+                grid.vel().rotation * com_offset,
+                PI_64 / 2.0 + grid.pos().rotation,
+            );
+            rotate_f64(vel.translation, grid.pos().rotation) + added_vel
+        }
+        PlayerPosition::Free(prop) => prop.vel().translation,
+        _ => return,
+    };
+
+    let q = get_world_to_screen(camera, iso.translation, frontend.screen_dims);
+    let r = get_world_to_screen(camera, iso.translation + vel, frontend.screen_dims);
+
+    d.draw_line_v(glam_to_raylib(q), glam_to_raylib(r), Color::RED);
+}
+
 fn draw_players(d: &mut RaylibDrawHandle, world: &World, frontend: &FrontEnd, camera: &Camera) {
     for (id, player) in world.players.iter() {
         let Some(iso) = get_player_pos(player, &world.grids) else {
@@ -577,6 +608,7 @@ fn draw_players(d: &mut RaylibDrawHandle, world: &World, frontend: &FrontEnd, ca
         if frontend.alt_mode {
             let text = format!("{} {} {:?}", id, player.username, player.controls);
             draw_text(d, p.into(), &text, 30.0);
+            draw_player_debug_info(d, player, world, frontend, camera);
         }
     }
 }

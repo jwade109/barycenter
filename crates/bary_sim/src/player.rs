@@ -347,19 +347,24 @@ impl Player {
         }
     }
 
-    /// Detach the player from the provided grid. The coordinates ()
+    /// Detach the player from the provided grid. `offset` and `vel` are expressed
+    /// wrt the origin of the parent grid.
     fn detach(&mut self, grid: &VehicleGrid, offset: Isometry2d, mut vel: Isometry2d) {
         let dv = rotate_f64(vel.translation, grid.prop.pos.rotation);
         vel.translation = dv;
 
-        // TODO this probably isn't right.
-        let omega = grid.prop.vel.rotation;
-        let rot_vel = rotate_f64(offset.translation * omega, PI_64 / 2.0);
-        vel.translation += rot_vel;
+        let com_offset = offset.translation - grid.center_of_mass;
+        let added_vel = rotate_f64(
+            grid.vel().rotation * com_offset,
+            PI_64 / 2.0 + grid.pos().rotation,
+        );
+        vel.translation += added_vel;
+
+        vel.translation += grid.vel().translation;
 
         let prop = Propagator {
             pos: grid.origin() * offset,
-            vel: grid.prop.vel * vel,
+            vel: vel,
             parent: None,
             orbit: None,
             orbit_delta: Nanotime::ZERO,
