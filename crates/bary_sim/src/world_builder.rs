@@ -169,7 +169,7 @@ impl WorldBuilder {
                 match id {
                     Ok(id) => {
                         self.cursor_grid = Some(id);
-                        _ = set_grid_pose(world, id, iso);
+                        _ = VehicleGrid::set_grid_pose(world, id, iso);
                         if let Some(planet_id) = self.cursor_planet {
                             _ = set_as_orbital_parent(world, id, planet_id);
                         }
@@ -185,7 +185,7 @@ impl WorldBuilder {
             }
             WorldBuilderCommand::SetVelocity(vel) => {
                 if let Some(id) = self.cursor_grid {
-                    _ = set_grid_vel(world, id, vel);
+                    _ = VehicleGrid::set_grid_vel(world, id, vel);
                 }
             }
             WorldBuilderCommand::ModifyWorld(delta) => {

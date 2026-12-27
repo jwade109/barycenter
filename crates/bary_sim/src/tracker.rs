@@ -60,14 +60,10 @@ impl Tracker {
 
         for (id, tracker) in world.tracking.iter_mut() {
             if let Ok(grid) = world.grids.try_get(*id) {
-                tracker.add(
-                    grid.origin(),
-                    grid.prop.pos,
-                    grid.centroid_isometry(),
-                );
+                tracker.add(grid.origin(), grid.prop.pos(), grid.centroid_isometry());
             } else if let Ok(player) = world.players.try_get(*id) {
                 if let PlayerPosition::Free(prop) = player.pos {
-                    tracker.add(prop.pos, prop.pos, prop.pos);
+                    tracker.add(prop.pos(), prop.pos(), prop.pos());
                 }
             } else {
                 to_despawn.insert(*id);

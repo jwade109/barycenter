@@ -33,7 +33,7 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
         }
         WorldDelta::SpawnShipAt(name, bp_id, iso) => {
             let grid_id = spawn_grid_with_bp_id(world, &bp_id, &name)?;
-            set_grid_pose(world, grid_id, iso)?;
+            VehicleGrid::set_grid_pose(world, grid_id, iso)?;
             Ok(())
         }
         WorldDelta::SpawnPartInNewGrid(name) => {
@@ -206,7 +206,7 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
         }
         WorldDelta::SetThrusterThrottle(thruster_id, throttle) => {
             let grid_id = set_thruster_state(thruster_id, world, throttle)?;
-            update_single_grid_acceleration(
+            VehicleGrid::update_single_grid_acceleration(
                 grid_id,
                 &mut world.grids,
                 &world.thrusters,
@@ -238,9 +238,8 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
             Player::toggle_pilot_state(world, id)?;
             Ok(())
         }
-        WorldDelta::TimeWarp(nanotime) => {
-            time_warp(world, nanotime);
-            Ok(())
+        WorldDelta::TimeWarp(..) => {
+            todo!("Haven't implemented this yet.")
         }
         WorldDelta::PhysicsTick => {
             update_world(world);

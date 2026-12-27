@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use bary_core::prelude::*;
 use bary_orbital::SparseOrbit;
 use early_returns::some_or_return;
@@ -12,11 +10,11 @@ use crate::{NOMINAL_DT, Planet};
 pub struct Propagator {
     pub(crate) parent: Option<Ent>,
     pub(crate) orbit: Option<SparseOrbit>,
-    pub(crate) pos: Isometry2d,
-    pub(crate) vel: Isometry2d,
+    pos: Isometry2d,
+    vel: Isometry2d,
+    acc: Isometry2d,
     pub(crate) orbit_delta: Nanotime,
-    pub(crate) is_accelerating: bool,
-    is_failed: bool,
+    is_error: bool,
 }
 
 impl Propagator {
@@ -29,11 +27,11 @@ impl Propagator {
         Self {
             pos,
             vel,
+            acc: Isometry2d::ZERO,
             parent,
             orbit,
             orbit_delta: Nanotime::ZERO,
-            is_accelerating: false,
-            is_failed: false,
+            is_error: false,
         }
     }
 
@@ -53,15 +51,46 @@ impl Propagator {
         self.vel
     }
 
-    pub(crate) fn propagate_linear(&mut self, accel: Isometry2d) {
-        self.pos.translation += self.vel.translation * NOMINAL_DT;
-        self.vel.translation += accel.translation * NOMINAL_DT;
-        self.pos.rotation += self.vel.rotation * NOMINAL_DT;
-        self.vel.rotation += accel.rotation * NOMINAL_DT;
+    pub fn acc(&self) -> Isometry2d {
+        self.acc
     }
 
-    pub fn propagate(&mut self, planets: &Components<Planet>, is_accelerating: bool, desc: &str) {
-        self.is_accelerating = is_accelerating;
+    pub fn body_fixed_accel(&self) -> Isometry2d {
+        let mut acc = self.acc;
+        acc.translation = rotate_f64(acc.translation, -self.pos.rotation);
+        acc
+    }
+
+    pub(crate) fn set_pos(&mut self, pos: Isometry2d) {
+        self.pos = pos;
+    }
+
+    pub(crate) fn set_vel(&mut self, vel: Isometry2d) {
+        self.vel = vel;
+    }
+
+    pub(crate) fn set_accel(&mut self, acc: Isometry2d) {
+        self.acc = acc;
+    }
+
+    pub(crate) fn apply_delta_pos(&mut self, ds: DVec2) {
+        self.pos.translation += ds;
+    }
+
+    pub(crate) fn apply_linear_dv(&mut self, dv: DVec2) {
+        self.vel.translation += dv;
+    }
+
+    pub(crate) fn propagate_linear(&mut self) {
+        self.pos.translation += self.vel.translation * NOMINAL_DT;
+        self.vel.translation += self.acc.translation * NOMINAL_DT;
+        self.pos.rotation += self.vel.rotation * NOMINAL_DT;
+        self.vel.rotation += self.acc.rotation * NOMINAL_DT;
+        self.pos.rotation = wrap_pi_npi_f64(self.pos.rotation);
+    }
+
+    pub fn propagate(&mut self, planets: &Components<Planet>, desc: &str) {
+        let is_accelerating = self.acc.as_vec3().length() > 1E-3;
         if self.orbit.is_none() || is_accelerating {
             self.propagate_orbital_numerical(planets);
         } else {
@@ -70,6 +99,7 @@ impl Propagator {
     }
 
     fn propagate_orbital_numerical(&mut self, planets: &Components<Planet>) {
+        self.propagate_linear();
         // TODO - stopgap.
         // just set the orbital parent to the nearest planet, if there is one
         self.parent = Planet::get_soi(planets, self.pos.translation);
@@ -80,7 +110,7 @@ impl Propagator {
         let planet = some_or_return!(planets.get(planet_id));
         let p = self.pos.translation - planet.pos.translation;
         let v = self.vel.translation - planet.vel.translation;
-        let accel = planet.gravity(p);
+        let accel = planet.gravity(p) + self.acc.translation;
         self.vel.translation += accel * NOMINAL_DT;
         let pv = PV::from_f64(p, v);
         self.orbit = SparseOrbit::from_pv(pv, planet.body, Nanotime::ZERO);
@@ -88,6 +118,7 @@ impl Propagator {
     }
 
     fn propagate_keplerian(&mut self, planets: &Components<Planet>, desc: &str) {
+        self.propagate_linear();
         let parent = self.parent.expect("Expected an orbital parent");
         let planet = planets.get(parent).expect("Expected a planet");
         let orbit = self.orbit.expect("Expected an orbit");
@@ -98,16 +129,20 @@ impl Propagator {
             log::error!("Orbit: {}", orbit);
             log::error!("P: {:5.18}", self.pos.translation);
             log::error!("V: {:5.18}", self.vel.translation);
-            self.is_failed = true;
+            self.is_error = true;
             return;
         };
 
-        if self.is_failed {
+        if self.is_error {
             info!("Succeeded in propagating");
         }
 
-        self.is_failed = false;
+        self.is_error = false;
         self.pos.translation = pv.pos + planet.pos.translation;
         self.vel.translation = pv.vel + planet.vel.translation;
+    }
+
+    pub fn is_error(&self) -> bool {
+        self.is_error
     }
 }

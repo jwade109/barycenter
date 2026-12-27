@@ -16,6 +16,7 @@ use bary_sim::*;
 use bary_terminal::*;
 use bary_ui::*;
 use early_returns::*;
+use log::info;
 use log::warn;
 use raylib::prelude::*;
 
@@ -230,7 +231,7 @@ fn draw_grid_far_indicators(
         angle: f32,
         name: &'a str,
         is_controllable: bool,
-    };
+    }
 
     for (id, grid) in grids.iter() {
         let loc = grid.centroid_isometry();
@@ -360,19 +361,26 @@ fn draw_orbits(d: &mut RaylibDrawHandle, world: &World) {
     for grid in world.grids.values() {
         let parent_id = some_or_continue!(grid.orbital_parent());
         let planet = some_or_continue!(world.planets.get(parent_id));
-        if let Some(orbit) = grid.orbit() {
-            draw_orbit(d, planet.pos.tr(), &orbit, Color::ORANGE);
-        }
+        let orbit = some_or_continue!(grid.orbit());
+        let color = if grid.prop.is_error() {
+            Color::RED
+        } else {
+            Color::ORANGE
+        };
+        draw_orbit(d, planet.pos.tr(), &orbit, color);
     }
 
     for player in world.players.values() {
         if let PlayerPosition::Free(prop) = player.pos {
             let parent_id = some_or_continue!(prop.parent());
             let planet = some_or_continue!(world.planets.get(parent_id));
-
-            if let Some(orbit) = prop.orbit() {
-                draw_orbit(d, planet.pos.tr(), &orbit, Color::TEAL);
-            }
+            let orbit = some_or_continue!(prop.orbit());
+            let color = if prop.is_error() {
+                Color::RED
+            } else {
+                Color::TEAL
+            };
+            draw_orbit(d, planet.pos.tr(), &orbit, color);
         }
     }
 }
@@ -933,16 +941,19 @@ pub fn draw_selected_grid_info(d: &mut RaylibDrawHandle, client: &FrontEnd, worl
                 .map(|s| format!("Orbiting {s}"))
                 .unwrap_or_default();
 
-            let p = prop.pos().translation;
-            let v = prop.vel().translation;
-            let r = prop.pos().rotation;
+            let p = prop.pos().as_vec3();
+            let v = prop.vel().as_vec3();
+            let a = prop.acc().as_vec3();
+            let b = prop.body_fixed_accel().as_vec3();
+
             let mut labels = vec![
                 Some(format!("ORBIT     {orbital_label}")),
                 Some(String::new()),
-                Some(format!("      {:>9}{:>9}", "X", "Y")),
-                Some(format!("POS   {:>9.1}{:>9.1}", p.x, p.y)),
-                Some(format!("VEL   {:>9.1}{:>9.1}", v.x, v.y)),
-                Some(format!("ROT   {:>9.1}", r)),
+                Some(format!("      {:>9}{:>9}{:>9}", "X", "Y", "A")),
+                Some(format!("POS   {:>9.1}{:>9.1}{:>9.1}", p.x, p.y, p.z)),
+                Some(format!("VEL   {:>9.1}{:>9.1}{:>9.1}", v.x, v.y, v.z)),
+                Some(format!("ACC   {:>9.1}{:>9.1}{:>9.1}", a.x, a.y, a.z)),
+                Some(format!("BFA   {:>9.1}{:>9.1}{:>9.1}", b.x, b.y, b.z)),
             ];
 
             if let Some(orbit) = prop.orbit() {
@@ -965,10 +976,12 @@ pub fn draw_selected_grid_info(d: &mut RaylibDrawHandle, client: &FrontEnd, worl
                 .as_ref()
                 .map(|bp| format!("{}-{}", bp.0.to_uppercase(), bp.1));
 
-            let p = grid.pos().translation;
-            let v = grid.vel().translation;
-            let r = grid.vel().rotation;
-            let a = grid.linear_acceleration();
+            let p = grid.pos().as_vec3();
+            let v = grid.vel().as_vec3();
+            let a = grid.acc().as_vec3();
+            let b = grid.body_fixed_accel().as_vec3();
+
+            info!("Accel: {a:?}");
 
             let orbital_label = grid
                 .orbital_parent()
@@ -985,11 +998,11 @@ pub fn draw_selected_grid_info(d: &mut RaylibDrawHandle, client: &FrontEnd, worl
                 Some(format!("MASS      {:.1} TONS", tons,)),
                 Some(format!("ORBIT     {orbital_label}")),
                 Some(String::new()),
-                Some(format!("      {:>9}{:>9}", "X", "Y")),
-                Some(format!("POS   {:>9.1}{:>9.1}", p.x, p.y)),
-                Some(format!("VEL   {:>9.1}{:>9.1}", v.x, v.y)),
-                Some(format!("ACC   {:>9.1}{:>9.1}", a.x, a.y)),
-                Some(format!("ROT   {:>9.1}", r)),
+                Some(format!("      {:>9}{:>9}{:>9}", "X", "Y", "A")),
+                Some(format!("POS   {:>9.1}{:>9.1}{:>9.1}", p.x, p.y, p.z)),
+                Some(format!("VEL   {:>9.1}{:>9.1}{:>9.1}", v.x, v.y, v.z)),
+                Some(format!("ACC   {:>9.1}{:>9.1}{:>9.1}", a.x, a.y, a.z)),
+                Some(format!("BFA   {:>9.1}{:>9.1}{:>9.1}", b.x, b.y, b.z)),
             ];
 
             if let Some(orbit) = grid.orbit() {

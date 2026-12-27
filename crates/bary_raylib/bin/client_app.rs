@@ -198,6 +198,10 @@ impl GameApp {
                 ctrl.is_relative_braking = true;
             }
 
+            if self.frontend.is_satisfied("player_controller::sprint_key") {
+                ctrl.is_sprinting = true;
+            }
+
             if let Some(id) = self.backend.allocated_player_id() {
                 let delta = WorldDelta::SetPlayerControls(id, ctrl);
                 self.backend.request_delta(delta);
@@ -645,16 +649,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let (mut app, mut raylib) = GameApp::new(args, log::LevelFilter::Info)?;
 
-    while !raylib.handle().window_should_close() && !app.should_exit {
-        let draw_start = Instant::now();
+    let mut last_frame_end = None;
 
-        // std::thread::sleep(Duration::from_millis(10));
+    while !raylib.handle().window_should_close() && !app.should_exit {
+        let frame_start = Instant::now();
+
+        if let Some(last) = last_frame_end {
+            let dt = frame_start - last;
+            debug!("Dead time between frames: {dt:?}");
+        }
+
+        let timers = DebugTimers::default();
 
         app.update(&raylib);
 
         // AND DRAW IT ALL
-
-        let timers = DebugTimers::default();
 
         let ui = make_gui(&raylib, &mut app, &timers);
 
@@ -707,10 +716,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 draw_frame_time_graph(&mut d, &app.frontend.frame_time_buffer);
             }
         });
-
-        let draw_dur = Instant::now() - draw_start;
-
-        app.frontend.push_draw_time(draw_dur);
 
         sounds.play_sounds(std::mem::take(&mut app.frontend.sounds));
 
@@ -767,6 +772,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         {
             app.frontend.try_enter_vehicle_editor();
         }
+
+        let now = Instant::now();
+        last_frame_end = Some(now);
+
+        let frame_dur = now - frame_start;
+
+        app.frontend.push_frame_time(frame_dur);
     }
 
     info!("Done.");

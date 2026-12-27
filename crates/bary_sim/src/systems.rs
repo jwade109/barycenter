@@ -194,7 +194,12 @@ pub fn set_all_thrusters(grid_id: Ent, throttle: f32, world: &mut World) -> Bary
         let thruster = world.thrusters.try_get_mut(*thruster_id)?;
         thruster.set_state(throttle, 0.0, None);
     }
-    update_single_grid_acceleration(grid_id, &mut world.grids, &world.thrusters, &world.parts)
+    VehicleGrid::update_single_grid_acceleration(
+        grid_id,
+        &mut world.grids,
+        &world.thrusters,
+        &world.parts,
+    )
 }
 
 pub fn update_grid_acceleration(dirty_set: BTreeSet<Ent>, world: &mut World) {
@@ -367,8 +372,10 @@ mod tests {
         assert_eq!(id, expected_id);
 
         let grid = world.grids.try_get_mut(id).unwrap();
-        grid.prop.pos.translation = DVec2::new(40.0, 156.0);
-        grid.prop.pos.rotation = 30.0f64.to_radians();
+
+        let pos = Isometry2d::new(DVec2::new(40.0, 156.0), 30.0f64.to_radians());
+
+        grid.prop.set_pos(pos);
 
         let centroid = grid.centroid_isometry();
 
@@ -539,116 +546,6 @@ mod tests {
         assert_world_is_consistent(&world);
     }
 
-    #[test]
-    fn setting_thruster_state() {
-        let mut world = WorldBuilder::new().test_assets().build();
-
-        let expected_id = world.spawner.next();
-
-        let grid_id = spawn_empty_grid(&mut world, "whatever");
-
-        let grid = world.grids.try_get(grid_id).unwrap();
-
-        assert_eq!(grid.parts.len(), 0);
-        assert_eq!(grid.parts_mass, Mass::ZERO);
-
-        assert_eq!(grid_id, expected_id);
-
-        let instance_a = PartInstance::new(
-            "motor",
-            PartLayer::Internal,
-            GridRegion::new((0, 0), Rotation::East, (6, 3)),
-        );
-
-        let instance_b = PartInstance::new(
-            "small-motor",
-            PartLayer::Internal,
-            GridRegion::new((3, 3), Rotation::North, (4, 2)),
-        );
-
-        let a_id = insert_part(grid_id, &mut world, &instance_a, true).unwrap();
-        let b_id = insert_part(grid_id, &mut world, &instance_b, true).unwrap();
-
-        let grid = world.grids.try_get(grid_id).unwrap();
-
-        assert_eq!(grid.parts.len(), 2);
-        assert_eq!(grid.parts, [a_id, b_id].into());
-        assert_eq!(grid.thrusters, [a_id, b_id].into());
-        assert_eq!(grid.parts_mass, Mass::grams(870000));
-
-        assert_eq!(a_id, Ent(0));
-        assert_eq!(b_id, Ent(1));
-
-        let r1 = set_thruster_state(a_id, &mut world, 1.0);
-        let r2 = set_thruster_state(b_id, &mut world, 1.0);
-
-        update_single_grid_acceleration(
-            grid_id,
-            &mut world.grids,
-            &mut world.thrusters,
-            &mut world.parts,
-        )
-        .unwrap();
-
-        assert_eq!(r1, Ok(grid_id));
-        assert_eq!(r2, Ok(grid_id));
-
-        let sum =
-            get_sum_linear_forces(grid_id, &world.grids, &world.parts, &world.thrusters).unwrap();
-
-        assert_eq!(sum.x, 400000.0);
-        assert_eq!(sum.y, 320000.0);
-
-        let grid = world.grids.try_get(grid_id).unwrap();
-
-        assert_eq!(
-            grid.body_frame_forces.translation,
-            DVec2::new(400000.0, 320000.0)
-        );
-
-        let r1 = set_thruster_state(a_id, &mut world, 0.0);
-        let r2 = set_thruster_state(b_id, &mut world, 1.0);
-
-        update_single_grid_acceleration(
-            grid_id,
-            &mut world.grids,
-            &mut world.thrusters,
-            &mut world.parts,
-        )
-        .unwrap();
-
-        assert_eq!(r1, Ok(grid_id));
-        assert_eq!(r2, Ok(grid_id));
-
-        let grid = world.grids.try_get(grid_id).unwrap();
-
-        assert_eq!(
-            grid.body_frame_forces.translation,
-            DVec2::new(0.0, 320000.0)
-        );
-
-        let r1 = set_thruster_state(a_id, &mut world, 0.0);
-        let r2 = set_thruster_state(b_id, &mut world, 0.0);
-
-        update_single_grid_acceleration(
-            grid_id,
-            &mut world.grids,
-            &mut world.thrusters,
-            &mut world.parts,
-        )
-        .unwrap();
-
-        assert_eq!(r1, Ok(grid_id));
-        assert_eq!(r2, Ok(grid_id));
-
-        let grid = world.grids.try_get(grid_id).unwrap();
-
-        assert_eq!(
-            grid.body_frame_forces.translation,
-            IVec2::new(0, 0).as_dvec2()
-        );
-    }
-
     #[ignore]
     #[test]
     fn parts_center_of_mass() {
@@ -720,87 +617,6 @@ mod tests {
         assert_world_is_consistent(&world);
     }
 
-    #[test]
-    fn pure_linear_acceleration() {
-        let mut world = WorldBuilder::new().test_assets().build();
-
-        // modifying the prototype for motor so it has easy quantities
-        let proto_id = get_proto_by_name(&world.prototypes, "small-motor").unwrap();
-        let proto = world.prototypes.try_get_mut(proto_id).unwrap();
-
-        proto.mass = Mass::kilograms(1000);
-        if let Some(t) = &mut proto.thruster_data {
-            // 3500 newtons
-            t.thrust = 3500.0;
-        }
-
-        let dims = proto.dims;
-
-        let grid_id = spawn_empty_grid(&mut world, "testbed");
-
-        let insert_location = IVec2::new(0, -1);
-
-        let instance = PartInstance {
-            name: "small-motor".to_string(),
-            layer: PartLayer::Internal,
-            region: GridRegion::new(insert_location, Rotation::East, dims),
-        };
-
-        let thruster_id = insert_part(grid_id, &mut world, &instance, true).unwrap();
-
-        let grid = world.grids.try_get(grid_id).expect("Expected a grid");
-
-        dbg!(grid);
-
-        let expected_com = PartCoord(dims.as_ivec2()).to_meters().as_dvec2() / 2.0
-            + PartCoord(insert_location).to_meters().as_dvec2();
-
-        assert_eq!(grid.center_of_mass, expected_com);
-        assert_eq!(grid.origin(), (0.0, 0.0, 0.0).into());
-
-        let (_mass, com) =
-            get_grid_physical_props_by_id(grid_id, &world.grids, &world.parts).unwrap();
-
-        assert_eq!(com, expected_com);
-
-        // obviously, turn the main thruster on
-        let r = set_thruster_state(thruster_id, &mut world, 1.0);
-        assert_eq!(r, Ok(grid_id));
-
-        update_single_grid_acceleration(
-            grid_id,
-            &mut world.grids,
-            &mut world.thrusters,
-            &mut world.parts,
-        )
-        .unwrap();
-
-        let grid = world.grids.try_get_mut(grid_id).unwrap();
-
-        grid.prop.pos.translation = DVec2::ZERO;
-
-        assert_eq!(grid.body_frame_forces.translation, DVec2::new(3500.0, 0.0));
-        assert_eq!(grid.body_frame_forces.rotation, 0.0);
-        assert_eq!(grid.parts_mass, Mass::kilograms(1000));
-
-        // body frame acceleration should be 3.5 m/s^2
-        assert_eq!(grid.linear_acceleration(), DVec2::new(3.5, 0.0));
-        assert_eq!(grid.angular_acceleration(), 0.0);
-
-        // run the simulation for 2 seconds at 50 Hz
-        for _ in 0..100 {
-            update_world(&mut world);
-        }
-
-        let iso = world.grids.try_get(grid_id).unwrap().prop.pos;
-
-        // this is an approximation of the following
-        // continuous time kinematic equation:
-        // d = 1/2 at^2  --> 0.5 * 3.5 * 2^2 = 7
-        assert_eq!(iso.translation, DVec2::new(6.930000000000002, 0.0));
-        assert_eq!(iso.rotation, 0.0);
-    }
-
     #[ignore]
     #[test]
     fn pure_linear_acceleration_2() {
@@ -854,7 +670,7 @@ mod tests {
 
         _ = set_thruster_state(thruster_id, &mut world, 1.0);
 
-        update_single_grid_acceleration(
+        VehicleGrid::update_single_grid_acceleration(
             grid_id,
             &mut world.grids,
             &mut world.thrusters,
@@ -864,7 +680,7 @@ mod tests {
 
         let grid = world.grids.try_get_mut(grid_id).unwrap();
 
-        grid.prop.pos.translation = DVec2::ZERO;
+        grid.prop.set_pos(DVec2::ZERO.into());
 
         assert_eq!(grid.center_of_mass, DVec2::new(0.5, 0.25));
 

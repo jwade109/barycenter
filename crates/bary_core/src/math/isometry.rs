@@ -67,6 +67,10 @@ impl Isometry2d {
     pub fn tr(&self) -> DVec2 {
         self.translation
     }
+
+    pub fn as_vec3(&self) -> DVec3 {
+        self.translation.extend(self.rotation)
+    }
 }
 
 impl std::ops::Mul for Isometry2d {

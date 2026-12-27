@@ -141,7 +141,7 @@ impl FrontEnd {
         self.animations.retain(|_, anim| anim.should_remain());
     }
 
-    pub fn push_draw_time(&mut self, dur: Duration) {
+    pub fn push_frame_time(&mut self, dur: Duration) {
         let i = self.frame_time_idx;
         self.frame_time_idx = (self.frame_time_idx + 1) % self.frame_time_buffer.len();
         self.frame_time_buffer[i] = Some(dur);

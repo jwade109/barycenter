@@ -152,3 +152,8 @@ player_controller::cancel_time_accel:
   primary: Slash
   secondary: []
   trigger: OnClick
+
+player_controller::sprint_key:
+  primary: ShiftLeft
+  secondary: []
+  trigger: IsPressed

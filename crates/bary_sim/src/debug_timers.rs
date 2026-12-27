@@ -40,6 +40,7 @@ pub struct ScopeTimer<'a> {
 impl<'a> Drop for ScopeTimer<'a> {
     fn drop(&mut self) {
         let dur = Instant::now() - self.start;
+        log::debug!("Scope {}: {:?}", self.name, dur);
         self.timers
             .timers
             .entry(self.name.clone())

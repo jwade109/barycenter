@@ -19,9 +19,13 @@
 
 uniform vec2 _resolution = vec2(800, 500);
 uniform vec2 _mouse_pos = vec2(550, 300);
-uniform vec2 _point_a = vec2(200, 300);
-uniform vec2 _point_b = vec2(900, 600);
-uniform vec2 _point_c = vec2(300, 800);
+
+uniform vec2 _center = vec2(500, 500);
+uniform vec2 _dims = vec2(250, 100);
+
+// uniform vec2 _point_a = vec2(200, 300);
+// uniform vec2 _point_b = vec2(900, 600);
+// uniform vec2 _point_c = vec2(300, 800);
 
 // Test if point p crosses line (a, b), returns sign of result
 float testCross(vec2 a, vec2 b, vec2 p) {
@@ -68,12 +72,17 @@ float sdBezier(vec2 A, vec2 B, vec2 C, vec2 p) {
     return dis * signBezier(A, B, C, p);
 }
 
+void do_bezier(out float sdf, vec2 a, vec2 b, vec2 c, vec2 p)
+{
+    sdf = min(sdf, sdBezier(a, b, c, p));
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec2 p = fragCoord.xy;
 
-    vec2 A = _point_a;
-    vec2 C = _point_c;
-    vec2 B = _point_b;
+    vec2 A = _center + vec2(_dims.x, 0);
+    vec2 B = _mouse_pos;
+    vec2 C = _center - vec2(_dims.x, 0);
 
     float d = sdBezier(A, B, C, p);
     d = abs(d);

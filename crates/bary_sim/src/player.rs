@@ -31,7 +31,7 @@ impl std::fmt::Display for PlayerPosition {
                 write!(f, "Attached to grid {grid_id}")
             }
             PlayerPosition::Free(prop) => {
-                write!(f, "Flying at {}", distance_str_v(prop.pos.tr()))
+                write!(f, "Flying at {}", distance_str_v(prop.pos().tr()))
             }
             PlayerPosition::Piloting(id, ..) => {
                 write!(f, "Piloting grid {id}")
@@ -156,8 +156,7 @@ impl Player {
 
     fn update_orbital_dynamics(&mut self, planets: &Components<Planet>) {
         if let PlayerPosition::Free(prop) = &mut self.pos {
-            let is_accelerating = self.controls.unwrap_or_default() != PlayerControls::default();
-            prop.propagate(planets, is_accelerating, &self.username);
+            prop.propagate(planets, &self.username);
         }
     }
 
@@ -170,39 +169,36 @@ impl Player {
 
         let ctrl = self.controls.unwrap_or_default();
         let body_fixed_dir = ctrl.to_dir();
-        let world_dir = rotate_f64(body_fixed_dir, prop.pos.rotation);
+        let world_dir = rotate_f64(body_fixed_dir, prop.pos().rotation);
         let mut acc = Isometry2d::new(world_dir * 20.0, ctrl.a.to_i8() as f64 * 6.0);
 
         if ctrl.is_relative_braking {
             // TODO(optimization)
             let mut best: Option<(f64, DVec2)> = None;
             for grid in grids.values() {
-                let dist = grid.centroid_isometry().tr().distance(prop.pos.tr());
+                let dist = grid.centroid_isometry().tr().distance(prop.pos().tr());
                 if dist < 1000.0 {
                     if let Some(best) = &mut best {
                         if dist < best.0 {
-                            *best = (dist, grid.prop.vel.tr());
+                            *best = (dist, grid.vel().tr());
                         }
                     } else {
-                        best = Some((dist, grid.prop.vel.tr()));
+                        best = Some((dist, grid.vel().tr()));
                     }
                 }
             }
 
             if let Some((_, target_vel)) = best {
-                let error = target_vel - prop.vel.tr();
+                let error = target_vel - prop.vel().tr();
                 acc.translation += error * 3.0
             }
         }
 
-        prop.vel += acc * NOMINAL_DT;
-        prop.pos += prop.vel * NOMINAL_DT;
-
-        prop.pos.rotation = wrap_pi_npi_f64(prop.pos.rotation);
-
         if ctrl.a == JoystickPosition::Zero {
-            prop.vel.rotation *= 0.9;
+            acc.rotation = 8.0 * -prop.vel().rotation;
         }
+
+        prop.set_accel(acc);
     }
 
     fn piloting_update(world: &mut World, player_id: Ent) {
@@ -215,7 +211,7 @@ impl Player {
         let grid = world.grids.get(grid_id).expect("Expected a grid");
         let ctrl = player.controls.unwrap_or_default();
 
-        let rot_vel = grid.prop.vel.rotation;
+        let rot_vel = grid.vel().rotation;
 
         let cpu_id = ok_or_return!(get_primary_cpu_id(grid_id, &world.grids));
         let mut vc = VehicleControl::default();
@@ -250,9 +246,8 @@ impl Player {
 
         let grid = world.grids.get(*grid_id).expect("Expected a grid");
 
-        let vel_mag = 3.3;
-
         let ctrl = player.controls.unwrap_or_default();
+        let vel_mag = if ctrl.is_sprinting { 9.0 } else { 4.0 };
         let body_fixed_dir = ctrl.to_dir();
         let world_dir = rotate_f64(body_fixed_dir, pos.rotation);
         let target_vel = world_dir * vel_mag;
@@ -327,9 +322,9 @@ impl Player {
             }
 
             let translation = grid.origin().in_frame(pos.tr());
-            let iso = Isometry2d::new(translation, pos.rotation - grid.prop.pos.rotation);
-            let mut dv = vel - grid.prop.vel;
-            dv.translation = rotate_f64(dv.translation, -grid.prop.pos.rotation);
+            let iso = Isometry2d::new(translation, pos.rotation - grid.pos().rotation);
+            let mut dv = vel - grid.vel();
+            dv.translation = rotate_f64(dv.translation, -grid.pos().rotation);
             self.pos = PlayerPosition::Attached {
                 grid_id: best_id,
                 pos: iso,
@@ -345,7 +340,7 @@ impl Player {
     /// Detach the player from the provided grid. `offset` and `vel` are expressed
     /// wrt the origin of the parent grid.
     fn detach(&mut self, grid: &VehicleGrid, offset: Isometry2d, mut vel: Isometry2d) {
-        let dv = rotate_f64(vel.translation, grid.prop.pos.rotation);
+        let dv = rotate_f64(vel.translation, grid.pos().rotation);
         vel.translation = dv;
 
         let com_offset = offset.translation - grid.center_of_mass;
@@ -356,6 +351,7 @@ impl Player {
         vel.translation += added_vel;
 
         vel.translation += grid.vel().translation;
+        vel.rotation += grid.vel().rotation;
 
         let prop = Propagator::new(grid.origin() * offset, vel, None, None);
 
@@ -416,7 +412,7 @@ impl Player {
 
         match player.pos {
             PlayerPosition::Free(prop) => {
-                player.try_attach_to_nearby_grid(&world.grids, prop.pos, prop.vel)
+                player.try_attach_to_nearby_grid(&world.grids, prop.pos(), prop.vel())
             }
             PlayerPosition::Piloting(id, offset) => {
                 player.pos = PlayerPosition::Attached {
@@ -468,6 +464,7 @@ pub struct PlayerControls {
     pub y: JoystickPosition,
     pub a: JoystickPosition,
     pub is_relative_braking: bool,
+    pub is_sprinting: bool,
 }
 
 impl PlayerControls {

@@ -97,41 +97,6 @@ pub fn get_thruster_levels(
     Ok(results)
 }
 
-/// Updates the `body_frame_forces` field of a particular
-/// vehicle grid specified by the entity ID.
-pub fn update_single_grid_acceleration(
-    grid_id: Ent,
-    grids: &mut Components<VehicleGrid>,
-    thrusters: &Components<Thruster>,
-    parts: &Components<Part>,
-) -> BaryResult<()> {
-    let grid = grids.try_get_mut(grid_id)?;
-    grid.body_frame_forces = Isometry2d::ZERO;
-
-    for thruster_id in &grid.thrusters {
-        let thruster = thrusters.try_get(*thruster_id)?;
-
-        if !thruster.is_on() {
-            continue;
-        }
-
-        let part = parts.try_get(*thruster_id)?;
-
-        let center_of_thrust = part.region.center_isometry().translation;
-        let rotation = part.region.rot();
-        let wrench = body_frame_wrench(
-            thruster.current_thrust(),
-            center_of_thrust,
-            rotation,
-            grid.center_of_mass,
-        );
-        grid.body_frame_forces.translation += wrench.translation;
-        grid.body_frame_forces.rotation += wrench.rotation;
-    }
-
-    Ok(())
-}
-
 pub fn sys_update_grid_acceleration_c(
     dirty_set: BTreeSet<Ent>,
     grids: &mut Components<VehicleGrid>,
@@ -139,19 +104,11 @@ pub fn sys_update_grid_acceleration_c(
     parts: &Components<Part>,
 ) {
     for grid_id in dirty_set {
-        if let Err(e) = update_single_grid_acceleration(grid_id, grids, thrusters, parts) {
+        if let Err(e) =
+            VehicleGrid::update_single_grid_acceleration(grid_id, grids, thrusters, parts)
+        {
             error!("Failed to update grid accel: {e:?}");
         }
-    }
-}
-
-pub fn sys_report_acceleration_to_cpus(world: &mut World) {
-    for grid in world.grids.values() {
-        let cpu_id = some_or_continue!(grid.computers.first());
-        let cpu = ok_or_continue!(world.computers.try_get_mut(*cpu_id));
-        let dv_body = NOMINAL_DT * grid.body_frame_forces.tr() / grid.parts_mass().to_kg_f64();
-        let dv_world = rotate_f64(dv_body, grid.prop.pos.rotation);
-        cpu.report_dv(dv_world);
     }
 }
 
@@ -171,20 +128,6 @@ pub fn get_grid_physical_props_by_id(
 ) -> BaryResult<(Mass, DVec2)> {
     let grid = grids.try_get(grid_id)?;
     VehicleGrid::get_physical_props(grid, parts)
-}
-
-pub fn set_grid_pose(world: &mut World, grid_id: Ent, iso: Isometry2d) -> BaryResult<()> {
-    debug!("Setting isometry of grid {} to {:?}", grid_id, iso);
-    let grid = world.grids.try_get_mut(grid_id)?;
-    grid.prop.pos = iso;
-    Ok(())
-}
-
-pub fn set_grid_vel(world: &mut World, grid_id: Ent, vel: Isometry2d) -> BaryResult<()> {
-    debug!("Setting velocity of grid {} to {:?}", grid_id, vel);
-    let grid = world.grids.try_get_mut(grid_id)?;
-    grid.prop.vel = vel;
-    Ok(())
 }
 
 pub fn set_as_orbital_parent(world: &mut World, grid_id: Ent, planet_id: Ent) -> BaryResult<()> {
@@ -347,7 +290,7 @@ pub fn duplicate_part_to_new_grid(world: &mut World, part_id: Ent) -> BaryResult
     let grid = world.grids.try_get(part.grid_id)?;
     let new_name = format!("{}-debris", grid.name);
     let new_part_pose = grid.origin() * part.region.origin_isometry();
-    let new_grid_vel = grid.prop.vel + Isometry2d::new(randvec(1.0, 3.0), rand(-0.1, 0.1));
+    let new_grid_vel = grid.vel() + Isometry2d::new(randvec(1.0, 3.0), rand(-0.1, 0.1));
     let proto = world.prototypes.try_get(part.prototype)?;
     let instance = PartInstance {
         name: proto.name.clone(),
@@ -355,8 +298,8 @@ pub fn duplicate_part_to_new_grid(world: &mut World, part_id: Ent) -> BaryResult
         region: GridRegion::new((0, 0), Rotation::East, proto.dims),
     };
     let new_grid_id = spawn_empty_grid(world, new_name);
-    set_grid_pose(world, new_grid_id, new_part_pose)?;
-    set_grid_vel(world, new_grid_id, new_grid_vel)?;
+    VehicleGrid::set_grid_pose(world, new_grid_id, new_part_pose)?;
+    VehicleGrid::set_grid_vel(world, new_grid_id, new_grid_vel)?;
     let new_part_id = insert_part(new_grid_id, world, &instance, true)?;
     Ok(new_part_id)
 }
@@ -427,7 +370,7 @@ pub fn split_grid_if_necessary(world: &mut World, grid_id: Ent) -> BaryResult<Ve
         let pose = grid.origin() * part.region.origin_isometry();
         let delta = pose.translation - old_pose.translation;
         info!("Position of {}: {:?}, was {:?}", key_part, pose, old_pose);
-        grid.prop.pos.translation -= delta;
+        grid.prop.apply_delta_pos(-delta);
     }
 
     Ok(ids)
@@ -440,8 +383,7 @@ pub fn rebuild_index_from_island(
     name: String,
 ) -> BaryResult<VehicleGrid> {
     let mut dst = VehicleGrid::with_name(name, None);
-    dst.prop.pos = src.prop.pos;
-    dst.prop.vel = src.prop.vel;
+    dst.prop = src.prop;
     for part_id in island.iter().copied() {
         let part = parts.try_get(part_id)?;
         dst.parts_mass += part.mass;
@@ -669,12 +611,12 @@ pub fn get_grid_origin(grids: &Components<VehicleGrid>, grid_id: Ent) -> Option<
 
 pub fn grid_pose(grids: &Components<VehicleGrid>, grid_id: Ent) -> Option<Isometry2d> {
     let grid = grids.try_get(grid_id).ok()?;
-    Some(grid.prop.pos)
+    Some(grid.pos())
 }
 
 pub fn grid_vel(grids: &Components<VehicleGrid>, grid_id: Ent) -> Option<Isometry2d> {
     let grid = grids.try_get(grid_id).ok()?;
-    Some(grid.prop.vel)
+    Some(grid.vel())
 }
 
 pub fn part_pose(
@@ -835,12 +777,6 @@ pub enum SimulationEvent {
     Piloting(String, Ent),
 }
 
-pub(crate) fn time_warp(world: &mut World, nanotime: Nanotime) {
-    for grid in world.grids.values_mut() {
-        VehicleGrid::time_warp(grid, &world.planets, nanotime);
-    }
-}
-
 pub(crate) fn update_world(world: &mut World) -> WorldUpdate {
     let mut events = Sender::new();
 
@@ -861,7 +797,7 @@ pub(crate) fn update_world(world: &mut World) -> WorldUpdate {
         VehicleGrid::sys_propagate_grid_rigid_bodies(&mut world.grids);
         VehicleGrid::propagate_gravity(world);
         VehicleGrid::handle_collisions(world);
-        sys_report_acceleration_to_cpus(world);
+        VehicleGrid::sys_report_acceleration_to_cpus(world);
         Thruster::update_all(world);
     }
 
@@ -1325,7 +1261,7 @@ fn sys_update_transmissions(world: &mut World, events: &mut Sender<SimulationEve
                 continue;
             }
 
-            let p = grid.prop.pos.tr();
+            let p = grid.pos().tr();
             let d = tr.origin().distance(p);
             if inner <= d && d < outer && !tr.is_response() {
                 let rt = ReceivedTransmission {
@@ -1488,7 +1424,7 @@ mod tests {
             assert_eq!(w1.ticks, w2.ticks);
 
             for (g1, g2) in w1.grids.values().zip(w2.grids.values()) {
-                assert_eq!(g1.prop.pos, g2.prop.pos, "Failed on tick {}", w1.ticks);
+                assert_eq!(g1.pos(), g2.pos(), "Failed on tick {}", w1.ticks);
             }
         }
     }
@@ -1574,7 +1510,7 @@ mod tests {
 
         assert_eq!(grid_a.vehicle_bounds, grid_b.vehicle_bounds);
 
-        _ = set_grid_pose(&mut world, next_id, (-10.0, -20.0, 0.3).into());
+        _ = VehicleGrid::set_grid_pose(&mut world, next_id, (-10.0, -20.0, 0.3).into());
 
         assert_world_is_consistent(&world);
 
@@ -1629,7 +1565,7 @@ mod tests {
             grid.origin(),
             (-0.5037421751791923, -0.16005845248278738, 0.3).into()
         );
-        assert_eq!(grid.prop.pos, (0.0, 0.0, 0.3).into());
+        assert_eq!(grid.pos(), (0.0, 0.0, 0.3).into());
 
         let mut gt_part_coords = BTreeMap::new();
         for (part_id, part) in world.parts.iter() {
