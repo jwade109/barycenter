@@ -38,7 +38,6 @@ pub struct VehicleGrid {
     pub(crate) controlled_by: Option<String>,
 
     pub prop: Propagator,
-    pub(crate) propagator: PropagatorType,
 }
 
 impl VehicleGrid {
@@ -112,7 +111,6 @@ impl VehicleGrid {
             occupancy: BTreeMap::new(),
             transmission_inbox: VecDeque::new(),
             controlled_by: None,
-            propagator: PropagatorType::Numerical,
             prop: Propagator::new(Isometry2d::ZERO, Isometry2d::ZERO, None, None),
         }
     }
@@ -277,32 +275,12 @@ impl VehicleGrid {
         Ok(())
     }
 
-    pub(crate) fn propagate_gravity(world: &mut World) {
+    pub(crate) fn propagate(world: &mut World) {
         for grid in world.grids.values_mut() {
             let mut acc = grid.body_frame_accel;
             acc.translation = rotate_f64(acc.translation, grid.pos().rotation);
             grid.prop.set_accel(acc);
-            match grid.propagator {
-                PropagatorType::Keplerian => {
-                    grid.prop.propagate(&world.planets, &grid.name);
-                }
-                PropagatorType::Numerical => {
-                    let planet_id = some_or_continue!(grid.orbital_parent());
-                    let planet = some_or_continue!(world.planets.get(planet_id));
-
-                    let pos = grid.prop.pos().tr();
-                    let vel = grid.prop.vel().tr();
-
-                    if let Some(orbit) =
-                        SparseOrbit::from_pv((pos, vel), planet.body, Nanotime::zero())
-                    {
-                        grid.prop.orbit_delta = Nanotime::ZERO;
-                        grid.prop.orbit = Some(orbit);
-                        grid.propagator = PropagatorType::Keplerian;
-                        log::info!("Switching to keplerian propagator")
-                    }
-                }
-            }
+            grid.prop.propagate(&world.planets, &grid.name);
         }
     }
 
@@ -314,16 +292,8 @@ impl VehicleGrid {
         // note: keplerian propagators do not participate in collisions (yet)
 
         for (a_id, first) in world.grids.iter() {
-            if first.propagator == PropagatorType::Keplerian {
-                continue;
-            }
-
             for (b_id, second) in world.grids.iter() {
                 if b_id <= a_id {
-                    continue;
-                }
-
-                if second.propagator == PropagatorType::Keplerian {
                     continue;
                 }
 
@@ -367,7 +337,7 @@ impl VehicleGrid {
             let grid = world.grids.try_get_mut(col.primary).unwrap();
             grid.prop.apply_linear_dv(col.delta_vel);
             let grid = world.grids.try_get_mut(col.secondary).unwrap();
-            grid.prop.apply_linear_dv(col.delta_vel);
+            grid.prop.apply_linear_dv(-col.delta_vel);
             warn!("Collision: {col:?}");
         }
     }
@@ -390,15 +360,6 @@ impl VehicleGrid {
             world.pipes.despawn(id)?;
         }
         Ok(())
-    }
-
-    /// Updates vehicle rigid body physics.
-    pub fn sys_propagate_grid_rigid_bodies(grids: &mut Components<VehicleGrid>) {
-        for grid in grids.values_mut() {
-            let acc = grid.acc();
-            let accel = rotate_f64(acc.translation, grid.prop.pos().rotation);
-            grid.prop.set_accel((accel, acc.rotation).into());
-        }
     }
 
     pub(crate) fn update_physical_props(

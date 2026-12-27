@@ -81,7 +81,7 @@ impl Propagator {
         self.vel.translation += dv;
     }
 
-    pub(crate) fn propagate_linear(&mut self) {
+    fn propagate_linear(&mut self) {
         self.pos.translation += self.vel.translation * NOMINAL_DT;
         self.vel.translation += self.acc.translation * NOMINAL_DT;
         self.pos.rotation += self.vel.rotation * NOMINAL_DT;

@@ -794,8 +794,7 @@ pub(crate) fn update_world(world: &mut World) -> WorldUpdate {
         sys_update_grid_acceleration_c(dirty_set, &mut world.grids, &world.thrusters, &world.parts);
         sys_update_computers(world);
         sys_propagate_planets(&mut world.planets);
-        VehicleGrid::sys_propagate_grid_rigid_bodies(&mut world.grids);
-        VehicleGrid::propagate_gravity(world);
+        VehicleGrid::propagate(world);
         VehicleGrid::handle_collisions(world);
         VehicleGrid::sys_report_acceleration_to_cpus(world);
         Thruster::update_all(world);
