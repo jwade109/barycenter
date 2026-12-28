@@ -13,7 +13,7 @@ pub fn make_piloting_ui(ui: &mut UiBuilder, grid_id: Ent, world: &World, assets:
 
         ui.button(Scene::Free, "Return to Map View");
 
-        let make_instr = |instr: Instruction| WorldDelta::SetGridInstruction(grid_id, instr.into());
+        let make_instr = |instr: Instruction| WorldDelta::SetGridInstruction(grid_id, instr);
 
         let adrift = make_instr(Instruction::Drift);
 

@@ -81,7 +81,7 @@ impl VehicleDetailWidget {
             ui.drag_angle(&mut self.heading);
             if ui.button("Attitude Hold").clicked() {
                 let instr = Instruction::HoldAttitude(Angle::radians(self.heading));
-                let delta = WorldDelta::SetGridInstruction(selected, instr.into());
+                let delta = WorldDelta::SetGridInstruction(selected, instr);
                 req.send(delta.into());
             }
         });
@@ -94,7 +94,7 @@ impl VehicleDetailWidget {
             ui.add(egui::DragValue::new(&mut self.vel.y).speed(0.1));
             if ui.button("Velocity Hold").clicked() {
                 let instr = Instruction::HoldVelocity(self.vel);
-                let delta = WorldDelta::SetGridInstruction(selected, instr.into());
+                let delta = WorldDelta::SetGridInstruction(selected, instr);
                 req.send(delta.into());
             }
         });
@@ -107,7 +107,7 @@ impl VehicleDetailWidget {
             ui.add(egui::DragValue::new(&mut self.delta_v.y).speed(0.1));
             if ui.button("Commit Delta-V").clicked() {
                 let instr = Instruction::DeltaV(self.delta_v);
-                let delta = WorldDelta::SetGridInstruction(selected, instr.into());
+                let delta = WorldDelta::SetGridInstruction(selected, instr);
                 req.send(delta.into());
             }
         });
@@ -121,7 +121,7 @@ impl VehicleDetailWidget {
             if ui.button("Position Hold").clicked() {
                 let iso = (self.pos, self.heading as f64).into();
                 let instr = Instruction::HoldPosition(iso);
-                let delta = WorldDelta::SetGridInstruction(selected, instr.into());
+                let delta = WorldDelta::SetGridInstruction(selected, instr);
                 req.send(delta.into());
             }
         });
@@ -130,7 +130,7 @@ impl VehicleDetailWidget {
 
         if ui.button("Drift").clicked() {
             let instr = Instruction::Drift;
-            let delta = WorldDelta::SetGridInstruction(selected, instr.into());
+            let delta = WorldDelta::SetGridInstruction(selected, instr);
             req.send(delta.into());
         }
 

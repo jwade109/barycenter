@@ -1,5 +1,5 @@
 use crate::backend::{Backend, BackendEvent};
-use bary_core::prelude::{Ent, Isometry2d, WallTimer};
+use bary_core::prelude::{Ent, WallTimer};
 use bary_ipc::*;
 use bary_sim::*;
 use log::*;

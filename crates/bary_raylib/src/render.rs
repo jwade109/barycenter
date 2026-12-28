@@ -238,7 +238,6 @@ fn draw_grid_far_indicators(
         let p = glam_to_raylib_swap_y(loc.translation);
         let q = d.get_world_to_screen2D(p, camera);
         let angle = loc.rotation as f32 - camera.rotation.to_radians();
-        let empty = !grid.computers.is_empty();
 
         let marker = Marker {
             id: *id,
@@ -390,7 +389,7 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
     draw_stars(d, &world.stars, &camera, client.screen_dims);
 
-    draw_parts(d, world, &client, &camera);
+    draw_parts(d, world, client, &camera);
 
     let raylib_camera = to_raylib_camera(&camera, client.screen_dims);
 
@@ -476,7 +475,7 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
     draw_thruster_plumes_shader(d, world, client, &camera);
 
-    draw_lights_with_shaders(d, world, client, &camera);
+    draw_lights_with_shaders(d, world, client);
 
     draw_compass_shader(d, client, world, &camera);
 
@@ -1884,12 +1883,7 @@ fn draw_thruster_shader(
     );
 }
 
-fn draw_lights_with_shaders(
-    d: &mut RaylibDrawHandle,
-    world: &World,
-    client: &mut FrontEnd,
-    camera: &Camera,
-) {
+fn draw_lights_with_shaders(d: &mut RaylibDrawHandle, world: &World, client: &mut FrontEnd) {
     let camera = some_or_return!(client.scene_graph.camera(world));
 
     let screen_size = DVec2::new(d.get_render_width() as f64, d.get_render_height() as f64);

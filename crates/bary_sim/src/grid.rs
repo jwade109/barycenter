@@ -8,12 +8,6 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::{NOMINAL_DT, Part, Propagator, RadioTransmission, Thruster, World, insert_part};
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
-pub enum PropagatorType {
-    Numerical,
-    Keplerian,
-}
-
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct VehicleGrid {
     pub name: String,

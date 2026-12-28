@@ -1,6 +1,6 @@
 use bary_core::prelude::*;
-use bary_orbital::{SparseOrbit, VehicleControl};
-use early_returns::{ok_or_return, some_or_return};
+use bary_orbital::VehicleControl;
+use early_returns::ok_or_return;
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
 
@@ -234,7 +234,7 @@ impl Player {
         vc.neg_y.throttle = (ctrl.x.to_i8() < 0) as u8 as f32;
         vc.neg_y.use_rcs = true;
 
-        let ti = Instruction::ManualControl(vc).into();
+        let ti = Instruction::ManualControl(vc);
         _ = set_cpu_instruction(world, cpu_id, ti);
     }
 
@@ -294,12 +294,11 @@ impl Player {
 
         for (grid_id, grid) in grids.iter() {
             let dist = grid.centroid_isometry().tr().distance(pos);
-            if dist < radius.unwrap_or(grid.bounding_radius() as f64) {
-                if dist < best_d && dist < radius.unwrap_or(grid.bounding_radius() as f64) {
+            if dist < radius.unwrap_or(grid.bounding_radius() as f64)
+                && dist < best_d && dist < radius.unwrap_or(grid.bounding_radius() as f64) {
                     best_id = Some(*grid_id);
                     best_d = dist;
                 }
-            }
         }
         best_id.map(|b| (b, best_d))
     }

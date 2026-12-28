@@ -75,6 +75,7 @@ impl Isometry2d {
 
 impl std::ops::Mul for Isometry2d {
     type Output = Self;
+    #[allow(clippy::suspicious_arithmetic_impl)]
     fn mul(self, rhs: Self) -> Self::Output {
         let mut ret = self.offset(rhs.translation);
         ret.rotation += rhs.rotation;

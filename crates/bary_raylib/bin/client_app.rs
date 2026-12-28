@@ -10,7 +10,6 @@ use clap::Parser;
 use log::*;
 use raylib::prelude::*;
 use std::{
-    collections::{BTreeMap, VecDeque},
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -263,7 +262,7 @@ impl GameApp {
                 self.on_sim_event(sim);
             }
             ServerResponse::Driver {
-                deltas, ticks: _, ..
+                deltas, ..
             } => {
                 for delta in deltas {
                     if !matches!(delta, WorldDelta::SetPlayerControls(..)) {
