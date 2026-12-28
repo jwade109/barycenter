@@ -4,7 +4,7 @@ use bary_parts::*;
 use log::*;
 
 pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
-    info!("Applying delta {:?} at tick {}", delta, world.ticks);
+    debug!("Applying delta {:?} at tick {}", delta, world.ticks);
     world.log.push_back(delta.clone());
 
     if world.log.len() > 1000 {
@@ -228,6 +228,10 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
         }
         WorldDelta::ConnectPlayer(id) => {
             Player::connect(world, id)?;
+            Ok(())
+        }
+        WorldDelta::RespawnPlayer(id) => {
+            Player::respawn_at_home(world, id)?;
             Ok(())
         }
         WorldDelta::DisconnectPlayer(id) => {

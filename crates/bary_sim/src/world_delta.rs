@@ -86,6 +86,7 @@ pub enum WorldDelta {
     SetPlayerControls(Ent, PlayerControls),
     DespawnPlayer(Ent),
     ConnectPlayer(Ent),
+    RespawnPlayer(Ent),
     DisconnectPlayer(Ent),
     TogglePlayerPilotingState(Ent),
     TimeWarp(Nanotime),

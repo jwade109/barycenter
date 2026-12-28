@@ -121,12 +121,6 @@ impl WorldBuilder {
         self
     }
 
-    pub fn asteroid(mut self, p: impl Into<Isometry2d>, r: f32, seed: u32) -> Self {
-        let cmd = WorldBuilderCommand::SpawnAsteroid(p.into(), r, seed);
-        self.commands.push(cmd);
-        self
-    }
-
     pub fn player(mut self, name: &str) -> Self {
         let cmd = WorldBuilderCommand::SpawnPlayer {
             username: name.to_string(),

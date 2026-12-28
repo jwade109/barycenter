@@ -8,6 +8,7 @@ use bary_core::prelude::*;
 use bary_input::*;
 use bary_sim::Camera;
 use bary_sim::*;
+use enum_iterator::Sequence;
 
 #[derive(Debug, Clone, Copy)]
 pub struct TerrainSelectionInfo {
@@ -86,6 +87,23 @@ pub struct DockingInterface {
     pub child: GridLocation,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Sequence)]
+pub enum CameraMode {
+    Orbital,
+    NorthAligned,
+    LockedToVehicle,
+}
+
+impl CameraMode {
+    pub fn next(&self) -> Self {
+        enum_iterator::next_cycle(self)
+    }
+
+    pub fn prev(&self) -> Self {
+        enum_iterator::previous_cycle(self)
+    }
+}
+
 /// Information that doesn't need to be synchronized across
 /// clients in multiplayer.
 pub struct FrontEnd {
@@ -108,6 +126,7 @@ pub struct FrontEnd {
     pub input_timer: WallTimer,
     pub frame_time_buffer: [Option<Duration>; 500],
     pub frame_time_idx: usize,
+    pub camera_mode: CameraMode,
 }
 
 pub type ClientSpecificInfo = FrontEnd;
@@ -134,6 +153,7 @@ impl FrontEnd {
             input_timer: WallTimer::hz(20),
             frame_time_buffer: [None; 500],
             frame_time_idx: 0,
+            camera_mode: CameraMode::LockedToVehicle,
         }
     }
 
@@ -180,7 +200,10 @@ impl FrontEnd {
     }
 
     pub fn toggle_camera_lock(&mut self, world: &World) {
-        let camera = self.scene_graph.camera(world).unwrap_or_default();
+        let camera = self
+            .scene_graph
+            .camera(world, self.camera_mode)
+            .unwrap_or_default();
         match &self.scene_graph {
             SceneGraph::Free(..) => {
                 self.go_to_player_locked();
@@ -206,6 +229,11 @@ impl FrontEnd {
         } else {
             self.spawn_animation("Cannot lock camera", true);
         }
+    }
+
+    pub fn next_camera_mode(&mut self) {
+        self.camera_mode = self.camera_mode.next();
+        self.spawn_animation(format!("Camera mode: {:?}", self.camera_mode), true);
     }
 
     pub fn try_enter_vehicle_editor(&mut self) {

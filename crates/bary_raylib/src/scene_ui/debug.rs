@@ -45,7 +45,7 @@ pub fn debug_lines(
 
         ui.text(format!("FPS:       {}", fps));
 
-        if let Some(cam) = client.scene_graph.camera(world) {
+        if let Some(cam) = client.scene_graph.camera(world, client.camera_mode) {
             ui.text(format!(
                 "Camera:    {:0.1} {:0.1} {:0.1}",
                 cam.isometry.tr(),

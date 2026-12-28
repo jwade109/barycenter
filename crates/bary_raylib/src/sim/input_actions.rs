@@ -99,7 +99,7 @@ pub fn animate_camera_towards_target(target: &Camera, actual: &mut Camera) {
     actual.zoom = low_pass_f32(actual.zoom, target.zoom, rate_translation as f32);
 }
 
-fn update_actual_hover_part_info(client: &mut ClientSpecificInfo, grids: &Components<VehicleGrid>) {
+fn update_actual_hover_part_info(client: &mut FrontEnd, grids: &Components<VehicleGrid>) {
     let mouse_screen_position = client.mouse_screen_position;
     let screen_dims = client.screen_dims;
 
@@ -161,7 +161,7 @@ fn set_target_camera_if_following(
     actual.isometry.translation = target.isometry.translation;
 }
 
-fn select_hovered_grid_loc_on_click(client: &mut ClientSpecificInfo) {
+fn select_hovered_grid_loc_on_click(client: &mut FrontEnd) {
     let free = some_or_return!(client.scene_graph.free_mut());
     let old_grid = free.selected_vehicles.first().map(|s| s.grid_id);
 
@@ -183,20 +183,21 @@ fn select_hovered_grid_loc_on_click(client: &mut ClientSpecificInfo) {
     }
 }
 
-pub fn process_event(world: &World, client: &mut ClientSpecificInfo, on_gui: bool) {
+pub fn process_event(world: &World, client: &mut FrontEnd, on_gui: bool) {
     let events: Vec<_> = client.input.events().cloned().collect();
 
     for event in events {
         match event.event_type {
-            rdev::EventType::KeyPress(key) => if key == Key::KeyC {
-                input_handlers::editor_copy_on_control_c(world, client);
-            },
+            rdev::EventType::KeyPress(key) => {
+                if key == Key::KeyC {
+                    input_handlers::editor_copy_on_control_c(world, client);
+                }
+            }
             rdev::EventType::KeyRelease(_key) => (),
             rdev::EventType::ButtonPress(button) => {
-                if !on_gui
-                    && button == Button::Left {
-                        select_hovered_grid_loc_on_click(client);
-                    }
+                if !on_gui && button == Button::Left {
+                    select_hovered_grid_loc_on_click(client);
+                }
             }
             rdev::EventType::MouseMove { x: _, y: _ } => (),
             rdev::EventType::Wheel {
@@ -210,7 +211,7 @@ pub fn process_event(world: &World, client: &mut ClientSpecificInfo, on_gui: boo
     }
 }
 
-fn update_terrain_selection_info(client: &mut ClientSpecificInfo, asteroids: &Components<BigRock>) {
+fn update_terrain_selection_info(client: &mut FrontEnd, asteroids: &Components<BigRock>) {
     let free = some_or_return!(client.scene_graph.free_mut());
     free.hovered_chunk = None;
 
@@ -237,7 +238,7 @@ fn update_terrain_selection_info(client: &mut ClientSpecificInfo, asteroids: &Co
 }
 
 fn toggle_tracking_for_selected_grid(
-    client: &ClientSpecificInfo,
+    client: &FrontEnd,
     sender: &mut Sender<WorldDelta>,
 ) -> Option<()> {
     let free = client.scene_graph.free()?;
@@ -246,20 +247,20 @@ fn toggle_tracking_for_selected_grid(
     Some(())
 }
 
-fn explode_at_mouseover(client: &ClientSpecificInfo) -> Option<WorldDelta> {
+fn explode_at_mouseover(client: &FrontEnd) -> Option<WorldDelta> {
     let free = client.scene_graph.free()?;
     let loc = free.hovered_vehicle?;
     Some(WorldDelta::Explode(loc))
 }
 
-fn spawn_ping(client: &ClientSpecificInfo, world: &World) -> Option<WorldDelta> {
-    let camera = client.scene_graph.camera(world)?;
+fn spawn_ping(client: &FrontEnd, world: &World) -> Option<WorldDelta> {
+    let camera = client.scene_graph.camera(world, client.camera_mode)?;
     let screen_pos = client.mouse_screen_position?;
     let pos = screen_to_world(&camera, screen_pos, client.screen_dims);
     Some(WorldDelta::Ping(pos))
 }
 
-fn destroy_top_layer_part_at_mouseover(client: &ClientSpecificInfo) -> Option<WorldDelta> {
+fn destroy_top_layer_part_at_mouseover(client: &FrontEnd) -> Option<WorldDelta> {
     let editor = client.scene_graph.editor()?;
     let loc = client.hovered_grid_loc()?;
     Some(WorldDelta::DestroyPartAt {
@@ -269,7 +270,7 @@ fn destroy_top_layer_part_at_mouseover(client: &ClientSpecificInfo) -> Option<Wo
 }
 
 #[must_use]
-pub fn pre_simulation_update(world: &World, client: &mut ClientSpecificInfo) -> Sender<WorldDelta> {
+pub fn pre_simulation_update(world: &World, client: &mut FrontEnd) -> Sender<WorldDelta> {
     client.ticks += 1;
 
     let mut deltas = Sender::new();
@@ -280,26 +281,29 @@ pub fn pre_simulation_update(world: &World, client: &mut ClientSpecificInfo) -> 
 
     if client.input.just_pressed_debounced(Button::Right)
         && let Some(mouse_pos) = client.mouse_screen_position
-            && let Some(camera) = client.scene_graph.camera(world)
-                && let Some(free) = client.scene_graph.free_mut() {
-                    let world_pos = screen_to_world(&camera, mouse_pos, client.screen_dims);
-                    free.waypoint_widget = Some(world_pos);
-                }
+        && let Some(camera) = client.scene_graph.camera(world, client.camera_mode)
+        && let Some(free) = client.scene_graph.free_mut()
+    {
+        let world_pos = screen_to_world(&camera, mouse_pos, client.screen_dims);
+        free.waypoint_widget = Some(world_pos);
+    }
 
     if client.input.just_pressed(Button::Right)
-        && let Some(d) = destroy_top_layer_part_at_mouseover(client) {
-            deltas.send(d);
-        }
+        && let Some(d) = destroy_top_layer_part_at_mouseover(client)
+    {
+        deltas.send(d);
+    }
 
     if client.input.just_released(Button::Right) {
         if let Some(free) = client.scene_graph.free()
             && let Some(p) = free.waypoint_widget
-                && let Some(mouse_pos) = client.mouse_screen_position {
-                    let q = screen_to_world(&free.camera, mouse_pos, client.screen_dims);
-                    deltas.extend(input_handlers::command_selected_ships_to_waypoint(
-                        client, p, q,
-                    ));
-                }
+            && let Some(mouse_pos) = client.mouse_screen_position
+        {
+            let q = screen_to_world(&free.camera, mouse_pos, client.screen_dims);
+            deltas.extend(input_handlers::command_selected_ships_to_waypoint(
+                client, p, q,
+            ));
+        }
 
         if let Some(free) = client.scene_graph.free_mut() {
             free.waypoint_widget = None;
@@ -315,14 +319,16 @@ pub fn pre_simulation_update(world: &World, client: &mut ClientSpecificInfo) -> 
     }
 
     if client.is_satisfied("freecamera::explode_at_mouseover")
-        && let Some(d) = explode_at_mouseover(client) {
-            deltas.send(d);
-        }
+        && let Some(d) = explode_at_mouseover(client)
+    {
+        deltas.send(d);
+    }
 
     if client.is_satisfied("freecamera::spawn_radio_transmission")
-        && let Some(d) = spawn_ping(client, world) {
-            deltas.send(d);
-        }
+        && let Some(d) = spawn_ping(client, world)
+    {
+        deltas.send(d);
+    }
 
     deltas
 }
@@ -343,10 +349,7 @@ fn zoom_in_on_key_v(frontend: &mut FrontEnd) {
 }
 
 #[allow(unused)]
-fn do_terrain_tile_under_mouse(
-    world: &World,
-    client: &mut ClientSpecificInfo,
-) -> Option<WorldDelta> {
+fn do_terrain_tile_under_mouse(world: &World, client: &mut FrontEnd) -> Option<WorldDelta> {
     let free = client.scene_graph.free()?;
     let tile_info = free.hovered_chunk?;
 
@@ -370,7 +373,7 @@ fn do_terrain_tile_under_mouse(
 #[must_use]
 pub fn post_simulation_update(
     world: &World,
-    client: &mut ClientSpecificInfo,
+    client: &mut FrontEnd,
     is_terminal_focused: bool,
     is_on_gui: bool,
 ) -> Sender<WorldDelta> {
@@ -407,7 +410,7 @@ pub fn post_simulation_update(
             animate_camera_towards_target(&fly.target_camera, &mut fly.camera);
         }
         SceneGraph::Editor(editor) => {
-            editor.update(&client.input, world,is_on_gui, &mut deltas);
+            editor.update(&client.input, world, is_on_gui, &mut deltas);
 
             if !is_terminal_focused {
                 camera_zooms_with_plus_minus(&client.input, &mut editor.target_camera);

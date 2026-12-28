@@ -46,6 +46,7 @@ pub struct Player {
     pub username: String,
     pub pos: PlayerPosition,
     pub controls: Option<PlayerControls>,
+    pub home_grid: Option<Ent>,
 }
 
 impl Player {
@@ -65,6 +66,7 @@ impl Player {
             username,
             pos: PlayerPosition::Free(prop),
             controls: None,
+            home_grid: None,
         };
 
         world.players.spawn_new(player)
@@ -85,6 +87,7 @@ impl Player {
                 vel: Isometry2d::ZERO,
             },
             controls: None,
+            home_grid: Some(grid_id),
         };
         world.players.spawn_new(player)
     }
@@ -111,6 +114,28 @@ impl Player {
         let player = world.players.try_get_mut(id)?;
         player.is_connected = true;
         player.controls = None;
+        Ok(())
+    }
+
+    /// Respawns the player on their home grid. If their home grid no longer
+    /// exists, or if they don't have a home grid, this operation does nothing.
+    pub fn respawn_at_home(world: &mut World, id: Ent) -> BaryResult<()> {
+        info!("Respawning player {id}");
+        let player = world.players.try_get_mut(id)?;
+        let Some(home_id) = player.home_grid else {
+            return Err(BaryError::Generic("Player has no home grid".into()));
+        };
+
+        if !world.grids.has_entity(home_id) {
+            return Err(BaryError::EntityNotFound(home_id));
+        }
+
+        player.pos = PlayerPosition::Attached {
+            grid_id: home_id,
+            pos: Isometry2d::ZERO,
+            vel: Isometry2d::ZERO,
+        };
+
         Ok(())
     }
 
@@ -167,10 +192,16 @@ impl Player {
             return;
         };
 
+        const PLAYER_LINEAR_ACCEL: f64 = 8.0;
+        const PLAYER_ANGULAR_ACCEL: f64 = 6.0;
+
         let ctrl = self.controls.unwrap_or_default();
         let body_fixed_dir = ctrl.to_dir();
         let world_dir = rotate_f64(body_fixed_dir, prop.pos().rotation);
-        let mut acc = Isometry2d::new(world_dir * 20.0, ctrl.a.to_i8() as f64 * 6.0);
+        let mut acc = Isometry2d::new(
+            world_dir * PLAYER_LINEAR_ACCEL,
+            ctrl.a.to_i8() as f64 * PLAYER_ANGULAR_ACCEL,
+        );
 
         if ctrl.is_relative_braking {
             // TODO(optimization)
@@ -295,10 +326,12 @@ impl Player {
         for (grid_id, grid) in grids.iter() {
             let dist = grid.centroid_isometry().tr().distance(pos);
             if dist < radius.unwrap_or(grid.bounding_radius() as f64)
-                && dist < best_d && dist < radius.unwrap_or(grid.bounding_radius() as f64) {
-                    best_id = Some(*grid_id);
-                    best_d = dist;
-                }
+                && dist < best_d
+                && dist < radius.unwrap_or(grid.bounding_radius() as f64)
+            {
+                best_id = Some(*grid_id);
+                best_d = dist;
+            }
         }
         best_id.map(|b| (b, best_d))
     }

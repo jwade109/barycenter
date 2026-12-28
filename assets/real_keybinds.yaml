@@ -157,3 +157,13 @@ player_controller::sprint_key:
   primary: ShiftLeft
   secondary: []
   trigger: IsPressed
+
+player_controller::select_next_camera_mode:
+  primary: KeyV
+  secondary: []
+  trigger: OnClick
+
+player_controller::respawn:
+  primary: KeyR
+  secondary: []
+  trigger: OnClick

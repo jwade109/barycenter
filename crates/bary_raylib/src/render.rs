@@ -385,7 +385,7 @@ fn draw_orbits(d: &mut RaylibDrawHandle, world: &World) {
 }
 
 pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle) {
-    let camera = some_or_return!(client.scene_graph.camera(world));
+    let camera = some_or_return!(client.scene_graph.camera(world, client.camera_mode));
 
     draw_stars(d, &world.stars, &camera, client.screen_dims);
 
@@ -979,8 +979,6 @@ pub fn draw_selected_grid_info(d: &mut RaylibDrawHandle, client: &FrontEnd, worl
             let v = grid.vel().as_vec3();
             let a = grid.acc().as_vec3();
             let b = grid.body_fixed_accel().as_vec3();
-
-            info!("Accel: {a:?}");
 
             let orbital_label = grid
                 .orbital_parent()
@@ -1884,7 +1882,7 @@ fn draw_thruster_shader(
 }
 
 fn draw_lights_with_shaders(d: &mut RaylibDrawHandle, world: &World, client: &mut FrontEnd) {
-    let camera = some_or_return!(client.scene_graph.camera(world));
+    let camera = some_or_return!(client.scene_graph.camera(world, client.camera_mode));
 
     let screen_size = DVec2::new(d.get_render_width() as f64, d.get_render_height() as f64);
 
@@ -2065,7 +2063,7 @@ fn is_chunk_onscreen(
 }
 
 fn draw_asteroid(d: &mut RaylibDrawHandle, rock: &BigRock, world: &World, client: &FrontEnd) {
-    let camera = some_or_return!(client.scene_graph.camera(world));
+    let camera = some_or_return!(client.scene_graph.camera(world, client.camera_mode));
 
     let spritesheet = client
         .assets

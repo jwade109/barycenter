@@ -71,7 +71,7 @@ impl GameApp {
             Box::new(SinglePlayerBackend::new(username.clone(), world))
         };
 
-        let app = GameApp {
+        let mut app = GameApp {
             backend,
             frontend: FrontEnd::new(username, assets),
             input_handler,
@@ -79,6 +79,10 @@ impl GameApp {
             ui_state,
             should_exit: false,
         };
+
+        if let Some(save_to_load) = args.load {
+            app.load_save_file(save_to_load);
+        }
 
         Ok((app, raylib))
     }
@@ -261,9 +265,7 @@ impl GameApp {
             ServerResponse::Simulation(sim) => {
                 self.on_sim_event(sim);
             }
-            ServerResponse::Driver {
-                deltas, ..
-            } => {
+            ServerResponse::Driver { deltas, .. } => {
                 for delta in deltas {
                     if !matches!(delta, WorldDelta::SetPlayerControls(..)) {
                         let s = format!("{:?}", delta);
@@ -485,6 +487,8 @@ struct Args {
     use_mp_backend: bool,
     #[arg(short = 's', long, default_value = "saves/")]
     save_files_dir: PathBuf,
+    #[arg(short = 'l', long)]
+    load: Option<String>,
 }
 
 fn make_gui(raylib: &Raylib, app: &mut GameApp, timers: &DebugTimers) -> Tree<UiMessage> {
@@ -508,6 +512,7 @@ fn make_gui(raylib: &Raylib, app: &mut GameApp, timers: &DebugTimers) -> Tree<Ui
         SceneGraph::LockedToPlayer(locked) => {
             ui.window_at("locked_info", Vec2::splat(20.0), |ui| {
                 ui.text(format!("Camera locked to player\n{:#?}", locked));
+                ui.text(format!("Mode: {:?}", app.frontend.camera_mode));
             });
         }
         SceneGraph::Editor(editor) => {
@@ -763,6 +768,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .is_satisfied("player_controller::cancel_time_accel")
         {
             app.backend.reset_sim_speed();
+        }
+
+        if app.frontend.is_satisfied("player_controller::respawn") {
+            if let Some(id) = app.backend.allocated_player_id() {
+                let delta = WorldDelta::RespawnPlayer(id);
+                app.backend.request_delta(delta);
+            }
+        }
+
+        if app
+            .frontend
+            .is_satisfied("player_controller::select_next_camera_mode")
+        {
+            app.frontend.next_camera_mode();
         }
 
         if app

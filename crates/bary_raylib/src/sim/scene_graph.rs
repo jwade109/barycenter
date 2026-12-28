@@ -1,7 +1,7 @@
-use crate::{EditorState, FreeFlying};
+use crate::{CameraMode, EditorState, FreeFlying};
 use bary_core::prelude::*;
 use bary_input::InputState;
-use bary_sim::{Camera, PlayerPosition, World};
+use bary_sim::{Camera, PlayerPosition, Propagator, World};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scene {
@@ -59,7 +59,19 @@ impl LockedState {
         }
     }
 
-    pub fn get_camera(&self, world: &World) -> Option<Camera> {
+    fn get_orbital_camera(target: Isometry2d, parent: Option<Ent>, world: &World) -> Isometry2d {
+        let Some(parent) = parent else {
+            return target;
+        };
+
+        let parent = world.planets.get(parent).expect("Expected a planet");
+        let delta = target - parent.pos;
+        let mut ret = target;
+        ret.rotation = delta.translation.to_angle() - PI_64 / 2.0;
+        ret
+    }
+
+    pub fn get_camera(&self, world: &World, mode: CameraMode) -> Option<Camera> {
         let player = world.players.get(self.player_id)?;
 
         let iso = match &player.pos {
@@ -67,8 +79,19 @@ impl LockedState {
             PlayerPosition::Piloting(id, _) => {
                 let grid = world.grids.get(*id)?;
                 let mut iso = grid.centroid_isometry();
-                iso.rotation -= PI_64 / 2.0;
-                iso
+                match mode {
+                    CameraMode::LockedToVehicle => {
+                        iso.rotation -= PI_64 / 2.0;
+                        iso
+                    }
+                    CameraMode::NorthAligned => {
+                        iso.rotation = 0.0;
+                        iso
+                    }
+                    CameraMode::Orbital => {
+                        Self::get_orbital_camera(iso, grid.orbital_parent(), world)
+                    }
+                }
             }
             PlayerPosition::Attached { grid_id, pos, .. } => {
                 let grid = world.grids.get(*grid_id)?;
@@ -167,7 +190,7 @@ impl SceneGraph {
         }
     }
 
-    pub fn camera(&self, world: &World) -> Option<Camera> {
+    pub fn camera(&self, world: &World, mode: CameraMode) -> Option<Camera> {
         match self {
             SceneGraph::MainMenu => None,
             SceneGraph::ListSaves => None,
@@ -175,7 +198,7 @@ impl SceneGraph {
             SceneGraph::Settings => None,
             SceneGraph::Editor(editor) => Some(editor.camera),
             SceneGraph::Free(free) => Some(free.camera),
-            SceneGraph::LockedToPlayer(locked) => locked.get_camera(world),
+            SceneGraph::LockedToPlayer(locked) => locked.get_camera(world, mode),
         }
     }
 }

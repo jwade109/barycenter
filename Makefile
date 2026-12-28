@@ -11,7 +11,7 @@ mp_client:
 	cargo run --release -- -a 127.0.0.1:5000 --username mattmarti
 
 single_player:
-	cargo run --bin client_app -- --username kim_mcbudget
+	cargo run --bin client_app -- --username kim_mcbudget --load saves/asteroid.yaml
 
 server:
 	cargo run --release --bin server -- saves/
