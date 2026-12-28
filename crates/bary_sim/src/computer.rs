@@ -58,8 +58,8 @@ impl Computer {
 
     pub fn update_grid_info(&mut self, grid: &VehicleGrid) {
         let info = GridInfo {
-            pos: grid.particle_location,
-            vel: grid.velocity,
+            pos: grid.pos(),
+            vel: grid.vel(),
         };
 
         self.grid_info = Some(info);
@@ -124,9 +124,8 @@ impl Computer {
         self.target_odometry = None;
     }
 
-    #[deprecated]
-    pub fn enqueue_instruction(&mut self, ti: TimedInstruction) {
-        match ti.instruction {
+    pub fn set_command(&mut self, instr: Instruction) {
+        match instr {
             Instruction::HoldAttitude(a) => {
                 self.manual_control = None;
                 self.target_angle = Some(a);

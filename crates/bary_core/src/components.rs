@@ -2,7 +2,6 @@ use crate::{
     entity::Ent,
     result::{BaryError, BaryResult},
 };
-use chrono::format::Item;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -18,7 +17,7 @@ impl Default for EntitySpawner {
 }
 
 impl EntitySpawner {
-    pub fn spawn(&mut self) -> Ent {
+    pub fn get_and_increment(&mut self) -> Ent {
         let ret = self.next_id;
         self.next_id.0 += 1;
         ret
@@ -36,27 +35,39 @@ impl EntitySpawner {
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Components<E> {
     values: BTreeMap<Ent, E>,
+    id: EntitySpawner,
 }
 
 impl<E> Default for Components<E> {
     fn default() -> Self {
         Self {
             values: BTreeMap::default(),
+            id: EntitySpawner::default(),
         }
     }
 }
 
 impl<E> Components<E> {
+    #[deprecated]
     pub fn spawn(&mut self, id: Ent, e: E) {
         self.values.insert(id, e);
     }
 
+    pub fn spawn_new(&mut self, e: E) -> Ent {
+        let id = self.id.get_and_increment();
+        self.values.insert(id, e);
+        id
+    }
+
     pub fn update(&mut self, id: Ent, e: E) {
-        assert!(self.values.contains_key(&id));
+        debug_assert!(self.values.contains_key(&id));
+
         self.values.insert(id, e);
     }
 
     pub fn despawn(&mut self, id: Ent) -> BaryResult<E> {
+        debug_assert!(self.has_entity(id));
+
         let e = self.values.remove(&id);
         if let Some(e) = e {
             Ok(e)
@@ -82,7 +93,7 @@ impl<E> Components<E> {
     }
 
     pub fn ids(&self) -> impl Iterator<Item = Ent> {
-        self.values.keys().map(|id| *id)
+        self.values.keys().copied()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&Ent, &E)> {

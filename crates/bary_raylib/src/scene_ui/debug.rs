@@ -9,13 +9,11 @@ pub fn debug_lines(
     client: &ClientSpecificInfo,
     timers: &DebugTimers,
     network: Option<&ClientNode>,
-    username: Option<&str>,
+    username: &str,
     user_id: Option<Ent>,
     fps: u32,
 ) {
     ui.window_at("debug_ui", Vec2::splat(20.0), |ui| {
-        let size = size_in_bytes(world);
-
         ui.text("Barycenter Client".to_string());
 
         let consist = is_world_consistent(world);
@@ -39,16 +37,13 @@ pub fn debug_lines(
             apparent_datetime(world.ticks).format("%b %d %Y %I:%M:%S %p"),
         ));
 
-        if let Some(username) = username {
-            ui.text(format!("Username:  {}", username));
-        }
+        ui.text(format!("Username:  {}", username));
 
         if let Some(uid) = user_id {
             ui.text(format!("User ID:   {}", uid));
         }
 
         ui.text(format!("FPS:       {}", fps));
-        ui.text(format!("Memory:    {:0.3} KB", size as f64 / 1000.0));
 
         if let Some(cam) = client.scene_graph.camera(world) {
             ui.text(format!(
@@ -88,7 +83,7 @@ pub fn debug_lines(
         ui.sep();
 
         for player in world.players.values() {
-            ui.text(format!("  {} {:0.1?}", player.username, player.pos));
+            ui.text(format!("  {} {}", player.username, player.pos));
         }
 
         ui.text("");
@@ -110,7 +105,7 @@ pub fn debug_ui(
     client: &ClientSpecificInfo,
     timers: &DebugTimers,
     network: Option<&ClientNode>,
-    username: Option<&str>,
+    username: &str,
     user_id: Option<Ent>,
     fps: u32,
 ) {

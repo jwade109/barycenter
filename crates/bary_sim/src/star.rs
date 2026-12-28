@@ -16,7 +16,7 @@ pub fn spawn_stars(spawner: &mut EntitySpawner) -> Components<Star> {
             pos: pos.extend(rand(0.3, 0.9)),
             alpha: rand(0.5, 1.0),
         };
-        let id = spawner.spawn();
+        let id = spawner.get_and_increment();
         stars.spawn(id, star);
     }
     stars

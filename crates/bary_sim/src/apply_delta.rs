@@ -5,6 +5,12 @@ use log::*;
 
 pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
     debug!("Applying delta {:?} at tick {}", delta, world.ticks);
+    world.log.push_back(delta.clone());
+
+    if world.log.len() > 1000 {
+        world.log.pop_front();
+    }
+
     match delta {
         WorldDelta::ToggleTracking(grid_id) => {
             _ = toggle_tracking(world, grid_id);
@@ -22,13 +28,12 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
             // let particle = PingParticle::new(pos, world.ticks);
             // world.particles.push(Particle::Ping(particle));
             let tr = RadioTransmission::new(pos).with_range(100000.0);
-            let id = world.spawner.spawn();
-            world.transmissions.spawn(id, tr);
+            world.transmissions.spawn_new(tr);
             Ok(())
         }
         WorldDelta::SpawnShipAt(name, bp_id, iso) => {
             let grid_id = spawn_grid_with_bp_id(world, &bp_id, &name)?;
-            set_grid_pose(world, grid_id, iso)?;
+            VehicleGrid::set_grid_pose(world, grid_id, iso)?;
             Ok(())
         }
         WorldDelta::SpawnPartInNewGrid(name) => {
@@ -78,7 +83,7 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
             }
         }
         WorldDelta::DespawnGrid(grid_id) => {
-            despawn_grid(world, grid_id)?;
+            VehicleGrid::despawn(world, grid_id)?;
             Ok(())
         }
         WorldDelta::InsertPart {
@@ -147,14 +152,8 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
             spawn_random_asteroid(world, iso, radius, seed);
             Ok(())
         }
-        WorldDelta::SpawnPlanet {
-            name,
-            iso,
-            vel,
-            mass,
-            radius,
-        } => {
-            spawn_planet(world, name, iso, vel, mass, radius, None);
+        WorldDelta::SpawnPlanet(planet) => {
+            Planet::spawn(world, planet);
             Ok(())
         }
         WorldDelta::RemoveTerrainTile { asteroid, tile } => {
@@ -177,8 +176,8 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
             grid_set_waypoint_to_asteroid_center(world, grid_id, ast_id)?;
             Ok(())
         }
-        WorldDelta::SpawnPlayer(username, iso) => {
-            Player::spawn(world, username, iso, Isometry2d::ZERO);
+        WorldDelta::SpawnPlayer(username) => {
+            Player::allocate(world, &username);
             Ok(())
         }
         WorldDelta::SetPlayerControls(id, controls) => {
@@ -207,7 +206,7 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
         }
         WorldDelta::SetThrusterThrottle(thruster_id, throttle) => {
             let grid_id = set_thruster_state(thruster_id, world, throttle)?;
-            update_single_grid_acceleration(
+            VehicleGrid::update_single_grid_acceleration(
                 grid_id,
                 &mut world.grids,
                 &world.thrusters,
@@ -239,8 +238,11 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
             Player::toggle_pilot_state(world, id)?;
             Ok(())
         }
-        WorldDelta::TogglePlayerAttachedState(id) => {
-            Player::attach_detach(world, id)?;
+        WorldDelta::TimeWarp(..) => {
+            todo!("Haven't implemented this yet.")
+        }
+        WorldDelta::PhysicsTick => {
+            update_world(world);
             Ok(())
         }
     }

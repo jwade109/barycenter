@@ -193,11 +193,10 @@ pub fn process_event(world: &World, client: &mut ClientSpecificInfo, on_gui: boo
             },
             rdev::EventType::KeyRelease(_key) => (),
             rdev::EventType::ButtonPress(button) => {
-                if !on_gui {
-                    if button == Button::Left {
+                if !on_gui
+                    && button == Button::Left {
                         select_hovered_grid_loc_on_click(client);
                     }
-                }
             }
             rdev::EventType::MouseMove { x: _, y: _ } => (),
             rdev::EventType::Wheel {

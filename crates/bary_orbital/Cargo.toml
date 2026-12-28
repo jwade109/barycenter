@@ -4,17 +4,14 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-approx = "0.5.1"
-assert_float_eq = "1.2.0"
 bary_core.workspace = true
 clap = { version = "4.6.1", features = ["derive"] }
 image = "0.25.10"
 lazy_static = "1.5.0"
-more-asserts = "0.3.1"
 noise = "0.9.0"
 rand = "0.10.1"
 rootfinder = "0.5.1"
-serde = { version = "1.0.228", features = ["derive"] }
+serde = { workspace = true }
 splines = "5.0.0"
 
 [[bin]]
@@ -24,3 +21,8 @@ path = "bin/ast2png.rs"
 [[bin]]
 name = "part2ss"
 path = "bin/part2ss.rs"
+
+[dev-dependencies]
+approx = "0.7.0"
+assert_float_eq = "1.2.0"
+more-asserts = "0.3.1"

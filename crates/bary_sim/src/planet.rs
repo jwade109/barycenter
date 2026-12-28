@@ -1,5 +1,5 @@
 use crate::World;
-use bary_core::prelude::{DVec2, Ent, Isometry2d};
+use bary_core::prelude::{Components, DVec2, Ent, Isometry2d};
 use bary_orbital::Body;
 use serde::{Deserialize, Serialize};
 
@@ -16,29 +16,26 @@ impl Planet {
     pub fn gravity(&self, loc: DVec2) -> DVec2 {
         self.body.gravity(loc)
     }
-}
 
-pub fn spawn_planet(
-    world: &mut World,
-    name: String,
-    pos: Isometry2d,
-    vel: Isometry2d,
-    mass: f64,
-    radius: f64,
-    parent: Option<Ent>,
-) -> Ent {
-    let planet = Planet {
-        name,
-        pos,
-        vel,
-        body: Body::with_mass(radius, mass, 1E6),
-        parent,
-    };
+    /// Determines which SOI a point is in.
+    pub fn get_soi(planets: &Components<Planet>, p: DVec2) -> Option<Ent> {
+        let mut dist = f64::INFINITY;
+        let mut best = None;
 
-    let id = world.spawner.spawn();
-    world.planets.spawn(id, planet);
+        for (id, planet) in planets.iter() {
+            let d = planet.pos.translation.distance(p);
+            if d < dist && d <= planet.body.soi {
+                best = Some(*id);
+                dist = d;
+            }
+        }
 
-    id
+        best
+    }
+
+    pub fn spawn(world: &mut World, planet: Planet) -> Ent {
+        world.planets.spawn_new(planet)
+    }
 }
 
 #[cfg(test)]

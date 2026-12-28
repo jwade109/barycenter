@@ -9,8 +9,11 @@ use bary_ui::*;
 use clap::Parser;
 use log::*;
 use raylib::prelude::*;
-use rdev::Key::ShiftLeft;
-use std::{path::PathBuf, time::Duration};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 mod backend;
 mod mp_backend;
@@ -66,7 +69,7 @@ impl GameApp {
             let node = ClientNode::with_str_addr(&args.server_addr)?;
             Box::new(MultiplayerBackend::new(world, node, args.username))
         } else {
-            Box::new(SinglePlayerBackend::new(world))
+            Box::new(SinglePlayerBackend::new(username.clone(), world))
         };
 
         let app = GameApp {
@@ -195,6 +198,10 @@ impl GameApp {
                 ctrl.is_relative_braking = true;
             }
 
+            if self.frontend.is_satisfied("player_controller::sprint_key") {
+                ctrl.is_sprinting = true;
+            }
+
             if let Some(id) = self.backend.allocated_player_id() {
                 let delta = WorldDelta::SetPlayerControls(id, ctrl);
                 self.backend.request_delta(delta);
@@ -209,15 +216,6 @@ impl GameApp {
             let delta = WorldDelta::TogglePlayerPilotingState(id);
             self.backend.request_delta(delta);
         }
-
-        if let Some(id) = self.backend.allocated_player_id()
-            && self
-                .frontend
-                .is_satisfied("player_controller::toggle_attached_state")
-        {
-            let delta = WorldDelta::TogglePlayerAttachedState(id);
-            self.backend.request_delta(delta);
-        }
     }
 
     pub fn on_rcv_backend_event(&mut self, event: BackendEvent) {
@@ -225,6 +223,7 @@ impl GameApp {
             BackendEvent::FinishedWorldDownload(name) => {
                 let message = format!("Finished world download \"{name}\"");
                 self.frontend.spawn_animation(message, true);
+                self.frontend.player_id = self.backend.allocated_player_id();
                 self.frontend.go_to_world();
             }
             BackendEvent::Server(response) => {
@@ -263,7 +262,9 @@ impl GameApp {
             ServerResponse::Simulation(sim) => {
                 self.on_sim_event(sim);
             }
-            ServerResponse::Driver { deltas, .. } => {
+            ServerResponse::Driver {
+                deltas, ticks: _, ..
+            } => {
                 for delta in deltas {
                     if !matches!(delta, WorldDelta::SetPlayerControls(..)) {
                         let s = format!("{:?}", delta);
@@ -303,12 +304,11 @@ impl GameApp {
     }
 
     fn on_sim_event(&mut self, sim: SimulationEvent) {
-        let id = self.frontend.spawner.spawn();
         info!("Got sim event: {sim:?}");
         match sim {
             SimulationEvent::Transmission(rt) => {
                 let msg = format!("TR: {} {:?}", rt.received_by, rt.original.contents());
-                self.frontend.transmissions.spawn(id, rt);
+                self.frontend.transmissions.spawn_new(rt);
                 self.frontend.spawn_animation(msg, true)
             }
             SimulationEvent::Piloting(id, username) => {
@@ -607,7 +607,28 @@ fn draw_animations(d: &mut RaylibDrawHandle, animations: &Components<AppearingTe
     }
 }
 
-fn draw(d: &mut RaylibDrawHandle, app: &mut GameApp, ui: Tree<UiMessage>) {
+fn draw_frame_time_graph(d: &mut RaylibDrawHandle, times: &[Option<Duration>]) {
+    let bar_width = d.get_render_width() as f64 / times.len() as f64;
+    let mut x = 0.0f64;
+    for time in times {
+        let Some(time) = time else {
+            continue;
+        };
+        let h = (time.as_micros() / 500) as i32;
+        let top = d.get_render_height() - h;
+        let color = if *time > Duration::from_millis(15) {
+            Color::RED
+        } else {
+            Color::BLUE
+        };
+        let rec = Rectangle::new(x as f32, top as f32, bar_width as f32, h as f32);
+        d.draw_rectangle_rec(rec, color.alpha(0.7));
+        x += bar_width;
+    }
+}
+
+fn draw(d: &mut RaylibDrawHandle, app: &mut GameApp, _ui: Tree<UiMessage>) {
+    d.clear_background(Color::BLACK);
     if app.frontend.scene_graph.should_draw_world() {
         draw_world(app.backend.world(), &mut app.frontend, d);
     }
@@ -628,14 +649,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let (mut app, mut raylib) = GameApp::new(args, log::LevelFilter::Info)?;
 
+    let mut last_frame_end = None;
+
     while !raylib.handle().window_should_close() && !app.should_exit {
-        std::thread::sleep(Duration::from_millis(10));
+        let frame_start = Instant::now();
+
+        if let Some(last) = last_frame_end {
+            let dt = frame_start - last;
+            debug!("Dead time between frames: {dt:?}");
+        }
+
+        let timers = DebugTimers::default();
 
         app.update(&raylib);
 
         // AND DRAW IT ALL
-
-        let timers = DebugTimers::default();
 
         let ui = make_gui(&raylib, &mut app, &timers);
 
@@ -669,7 +697,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             s.draw_texture(&world_framebuffer, 0, 0, Color::WHITE);
             drop(s);
 
-            draw_selected_grid_info(&mut d, &app.frontend, &app.backend.world());
+            draw_selected_grid_info(&mut d, &app.frontend, app.backend.world());
 
             draw_ui(&mut d, &app.ui_state, &ui, &app.frontend.assets);
 
@@ -685,7 +713,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
 
             if app.frontend.alt_mode {
-                draw_test_circles(&mut d, &mut app.frontend.assets);
+                draw_frame_time_graph(&mut d, &app.frontend.frame_time_buffer);
             }
         });
 
@@ -723,12 +751,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             app.frontend.hot_reload_assets(&mut raylib);
         }
 
+        if app.frontend.is_satisfied("player_controller::sim_faster") {
+            app.backend.increase_sim_speed();
+        }
+
+        if app.frontend.is_satisfied("player_controller::sim_slower") {
+            app.backend.decrease_sim_speed();
+        }
+
+        if app
+            .frontend
+            .is_satisfied("player_controller::cancel_time_accel")
+        {
+            app.backend.reset_sim_speed();
+        }
+
         if app
             .frontend
             .is_satisfied("freecamera::enter_vehicle_editor")
         {
             app.frontend.try_enter_vehicle_editor();
         }
+
+        let now = Instant::now();
+        last_frame_end = Some(now);
+
+        let frame_dur = now - frame_start;
+
+        app.frontend.push_frame_time(frame_dur);
     }
 
     info!("Done.");

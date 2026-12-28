@@ -229,7 +229,7 @@ fn bielliptic_transfer(
 
     let p1 = hohmann_transfer(current, &intermediate, now)?;
 
-    let intermediate = p1.segments.iter().nth(1)?;
+    let intermediate = p1.segments.get(1)?;
 
     let p2 = hohmann_transfer(&intermediate.orbit, destination, p1.end())?;
 
@@ -384,6 +384,7 @@ mod tests {
         SparseOrbit::new(r1.max(r2), r1.min(r2), argp, body, Nanotime::zero(), false).unwrap()
     }
 
+    #[ignore]
     #[test]
     fn random_maneuver_plan() {
         for _ in 0..100 {

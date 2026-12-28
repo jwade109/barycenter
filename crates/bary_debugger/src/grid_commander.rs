@@ -105,7 +105,7 @@ impl VehicleDetailWidget {
         ui.horizontal(|ui| {
             ui.add(egui::DragValue::new(&mut self.delta_v.x).speed(0.1));
             ui.add(egui::DragValue::new(&mut self.delta_v.y).speed(0.1));
-            if ui.button("Position Hold").clicked() {
+            if ui.button("Commit Delta-V").clicked() {
                 let instr = Instruction::DeltaV(self.delta_v);
                 let delta = WorldDelta::SetGridInstruction(selected, instr.into());
                 req.send(delta.into());

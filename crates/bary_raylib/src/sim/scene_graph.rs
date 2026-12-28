@@ -63,17 +63,17 @@ impl LockedState {
         let player = world.players.get(self.player_id)?;
 
         let iso = match &player.pos {
-            PlayerPosition::Free { pos, .. } => *pos,
-            PlayerPosition::Piloting(id) => {
+            PlayerPosition::Free(prop) => prop.pos(),
+            PlayerPosition::Piloting(id, _) => {
                 let grid = world.grids.get(*id)?;
                 let mut iso = grid.centroid_isometry();
                 iso.rotation -= PI_64 / 2.0;
                 iso
             }
-            PlayerPosition::Attached(id, offset) => {
-                let grid = world.grids.get(*id)?;
-                let iso = grid.origin() * *offset;
-                iso
+            PlayerPosition::Attached { grid_id, pos, .. } => {
+                let grid = world.grids.get(*grid_id)?;
+
+                grid.origin() * *pos
             }
         };
 

@@ -6,8 +6,8 @@ uniform vec2 _resolution;
 uniform vec2 _mouse_pos;
 
 // shader-specific uniforms
-uniform vec3 _isometry;
-uniform float _scale;
+uniform vec3 _isometry = vec3(100, 100, 1.1);
+uniform float _scale = 120.0;
 
 float sdf_circle(vec2 center, float radius, vec2 sample) {
     return length(center - sample) - radius;

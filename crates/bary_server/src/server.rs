@@ -247,10 +247,9 @@ impl BaryServer {
             player_id
         } else {
             info!("Spawning a new player for username {username}");
-            let iso = Isometry2d::ZERO;
-            let delta = WorldDelta::SpawnPlayer(username.clone(), iso);
+            let delta = WorldDelta::SpawnPlayer(username.clone());
             self.queued_deltas.push(delta);
-            let id = Player::spawn(&mut self.world, username.clone(), iso, Isometry2d::ZERO);
+            let id = Player::allocate(&mut self.world, &username);
             self.send_driver_packet();
             id
         };
@@ -294,6 +293,20 @@ impl BaryServer {
             ServerRequest::SetSimSpeed(s) => {
                 self.on_accept_set_sim_speed(client_id, s);
             }
+            ServerRequest::SimSlower => {
+                if self.tick_rate == 0 {
+                    self.nack(client_id, "Sim already paused");
+                } else {
+                    let new_speed = self.tick_rate - 1;
+                    self.on_accept_set_sim_speed(client_id, new_speed);
+                }
+            }
+            ServerRequest::SimFaster => {
+                self.on_accept_set_sim_speed(client_id, self.tick_rate + 1);
+            }
+            ServerRequest::ResetSimSpeed => {
+                self.on_accept_set_sim_speed(client_id, 1);
+            }
             ServerRequest::DownloadTable(table) => {
                 self.on_accept_table_dl_request(client_id, table);
             }
@@ -301,7 +314,9 @@ impl BaryServer {
                 self.on_accept_world_delta(client_id, delta);
             }
             ServerRequest::LoadSave(path) => {
-                self.load_world(path);
+                if let Err(e) = self.load_world(path) {
+                    self.nack(client_id, format!("Failed to load: {e}"));
+                }
             }
             ServerRequest::BeginWorldDownload => {
                 self.begin_async_world_download(client_id);
@@ -365,7 +380,7 @@ impl BaryServer {
         info!("Started async world download for {id}");
     }
 
-    pub fn load_world(&mut self, path: impl AsRef<Path>) {
+    pub fn load_world(&mut self, path: impl AsRef<Path>) -> Result<(), Box<dyn std::error::Error>> {
         let path = path.as_ref();
         match load_world(path) {
             Ok(world) => {
@@ -374,9 +389,11 @@ impl BaryServer {
                 self.tick_rate = 1;
                 info!("Loaded {}", path.display());
                 self.node.broadcast(ServerResponse::HaveNewSave);
+                Ok(())
             }
             Err(e) => {
                 error!("Failed to load world: {e}");
+                Err(e)
             }
         }
     }
@@ -519,11 +536,11 @@ impl BaryServer {
 
         if self.transactions.is_empty() {
             for _ in 0..self.tick_rate {
-                let res = update_world(&mut self.world);
+                _ = apply_delta(&mut self.world, WorldDelta::PhysicsTick);
                 self.send_info_packets();
                 self.send_driver_packet();
 
-                for event in res.events.take() {
+                for event in self.world.events.drain() {
                     let msg = ServerResponse::Simulation(event);
                     self.node.broadcast(msg);
                 }

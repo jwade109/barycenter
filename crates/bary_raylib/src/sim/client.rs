@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::{
     AppearingText, Assets, EditorState, KeybindsSet, LockedState, Raylib, SceneGraph, SoundEffects,
     load_keybinds,
@@ -101,22 +103,17 @@ pub struct FrontEnd {
     pub sounds: SoundEffects,
     pub assets: Assets,
     pub keybinds: KeybindsSet,
-    pub spawner: EntitySpawner,
     pub transmissions: Components<ReceivedTransmission>,
     pub animations: Components<AppearingText>,
     pub input_timer: WallTimer,
+    pub frame_time_buffer: [Option<Duration>; 500],
+    pub frame_time_idx: usize,
 }
 
 pub type ClientSpecificInfo = FrontEnd;
 
 impl FrontEnd {
     pub fn new(username: String, assets: Assets) -> Self {
-        let spawner = EntitySpawner::default();
-
-        let animations = Components::default();
-
-        let keybinds = load_keybinds("assets/real_keybinds.yaml");
-
         Self {
             player_id: None,
             username,
@@ -130,17 +127,24 @@ impl FrontEnd {
             show_debug_text: false,
             show_keybinds: false,
             sounds: SoundEffects::new(),
-            spawner,
             transmissions: Components::default(),
-            animations,
+            animations: Components::default(),
             assets,
-            keybinds,
+            keybinds: load_keybinds("assets/real_keybinds.yaml"),
             input_timer: WallTimer::hz(20),
+            frame_time_buffer: [None; 500],
+            frame_time_idx: 0,
         }
     }
 
     pub fn update(&mut self) {
         self.animations.retain(|_, anim| anim.should_remain());
+    }
+
+    pub fn push_frame_time(&mut self, dur: Duration) {
+        let i = self.frame_time_idx;
+        self.frame_time_idx = (self.frame_time_idx + 1) % self.frame_time_buffer.len();
+        self.frame_time_buffer[i] = Some(dur);
     }
 
     /// Toggles whether the debug menu is shown.
@@ -260,9 +264,8 @@ impl FrontEnd {
     }
 
     pub fn spawn_animation(&mut self, anim: impl Into<String>, is_debug: bool) {
-        let id = self.spawner.spawn();
         let anim = AppearingText::new(anim.into(), self.assets.ui_font(), is_debug);
-        self.animations.spawn(id, anim);
+        self.animations.spawn_new(anim);
     }
 
     pub fn go_to_world(&mut self) {

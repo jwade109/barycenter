@@ -45,8 +45,8 @@ pub fn make_grid_telemetry(world: &World) -> GridsTelemetry {
         let tlm = GridTelemetry {
             name: grid.name.clone(),
             model,
-            pos: grid.particle_location,
-            vel: grid.velocity,
+            pos: grid.pos(),
+            vel: grid.vel(),
             active_thrusters,
         };
 

@@ -125,6 +125,10 @@ impl<T> Sender<T> {
     pub fn take(self) -> Vec<T> {
         self.messages
     }
+
+    pub fn drain(&mut self) -> Vec<T> {
+        std::mem::take(&mut self.messages)
+    }
 }
 
 impl<T> Default for Sender<T> {

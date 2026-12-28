@@ -4,7 +4,7 @@ use bary_orbital::TerrainMaterial;
 use bary_parts::BlueprintId;
 use serde::{Deserialize, Serialize};
 
-use crate::{GlobalTileIndex, PlayerControls, TimedInstruction};
+use crate::{GlobalTileIndex, Instruction, Planet, PlayerControls};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub enum WorldDelta {
@@ -53,13 +53,7 @@ pub enum WorldDelta {
         radius: f32,
         seed: u32,
     },
-    SpawnPlanet {
-        name: String,
-        iso: Isometry2d,
-        vel: Isometry2d,
-        radius: f64,
-        mass: f64,
-    },
+    SpawnPlanet(Planet),
     Explode(GridLocation),
     ToggleTracking(Ent),
     RemoveTerrainTile {
@@ -85,14 +79,15 @@ pub enum WorldDelta {
     SetMachineState(Ent, bool),
     SetThrusterThrottle(Ent, f32),
     SetComputerState(Ent, bool),
-    SetGridInstruction(Ent, TimedInstruction),
+    SetGridInstruction(Ent, Instruction),
     SetGridAttitudePD(Ent, f64, f64),
     // player commands
-    SpawnPlayer(String, Isometry2d),
+    SpawnPlayer(String),
     SetPlayerControls(Ent, PlayerControls),
     DespawnPlayer(Ent),
     ConnectPlayer(Ent),
     DisconnectPlayer(Ent),
     TogglePlayerPilotingState(Ent),
-    TogglePlayerAttachedState(Ent),
+    TimeWarp(Nanotime),
+    PhysicsTick,
 }

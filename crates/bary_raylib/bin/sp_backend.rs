@@ -1,21 +1,22 @@
 use crate::backend::{Backend, BackendEvent};
-use bary_core::prelude::{Ent, WallTimer};
+use bary_core::prelude::{Ent, Isometry2d, WallTimer};
 use bary_ipc::*;
 use bary_sim::*;
 use log::*;
 
 pub struct SinglePlayerBackend {
+    username: String,
     world: World,
     sim_speed: u32,
-    #[allow(unused)]
     allocated_player_id: Option<Ent>,
     events: Vec<BackendEvent>,
     step_timer: WallTimer,
 }
 
 impl SinglePlayerBackend {
-    pub fn new(world: World) -> Self {
+    pub fn new(username: String, world: World) -> Self {
         Self {
+            username,
             world,
             sim_speed: 1,
             allocated_player_id: None,
@@ -26,6 +27,10 @@ impl SinglePlayerBackend {
 
     fn append_event(&mut self, msg: impl Into<BackendEvent>) {
         self.events.push(msg.into());
+    }
+
+    fn allocate_player(&mut self) {
+        self.allocated_player_id = Some(Player::allocate(&mut self.world, &self.username));
     }
 }
 
@@ -47,6 +52,9 @@ impl Backend for SinglePlayerBackend {
                 error!("Failed to load world: {e}");
             }
         }
+
+        self.allocate_player();
+
         self.append_event(ServerResponse::HaveNewSave);
         self.append_event(BackendEvent::FinishedWorldDownload(path));
     }
@@ -55,14 +63,28 @@ impl Backend for SinglePlayerBackend {
         self.sim_speed = speed;
     }
 
+    fn decrease_sim_speed(&mut self) {
+        if self.sim_speed > 0 {
+            self.sim_speed -= 1;
+        }
+    }
+
+    fn reset_sim_speed(&mut self) {
+        self.sim_speed = 1;
+    }
+
+    fn increase_sim_speed(&mut self) {
+        self.sim_speed += 1;
+    }
+
     fn request_world_download(&mut self) {}
 
     fn network(&self) -> Option<&ClientNode> {
         None
     }
 
-    fn username(&self) -> Option<&str> {
-        None
+    fn username(&self) -> &String {
+        &self.username
     }
 
     fn allocated_player_id(&self) -> Option<Ent> {
@@ -72,8 +94,8 @@ impl Backend for SinglePlayerBackend {
     fn update(&mut self) -> Vec<BackendEvent> {
         if self.step_timer.tick() {
             for _ in 0..self.sim_speed {
-                let response = update_world(&mut self.world);
-                let events = response.events.take();
+                _ = apply_delta(&mut self.world, WorldDelta::PhysicsTick);
+                let events = self.world.events.drain();
                 if !events.is_empty() {
                     self.events.extend(
                         events

@@ -1,11 +1,11 @@
+use std::collections::VecDeque;
 
 use crate::*;
 use bary_core::prelude::*;
 use bary_factory::*;
 use bary_parts::*;
-use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct World {
     pub ticks: u64,
 
@@ -41,6 +41,8 @@ pub struct World {
     pub ship_names: Vec<String>,
 
     pub parameters: DynamicParams,
+    pub events: Sender<SimulationEvent>,
+    pub log: VecDeque<WorldDelta>,
 }
 
 impl std::fmt::Debug for World {
@@ -76,9 +78,4 @@ impl World {
         s.ticks = ticks;
         s
     }
-}
-
-pub fn size_in_bytes(world: &World) -> usize {
-    let bytes = postcard::to_allocvec(world).unwrap();
-    bytes.len()
 }

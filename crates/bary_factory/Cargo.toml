@@ -6,4 +6,4 @@ edition = "2024"
 [dependencies]
 bary_core.workspace = true
 enum-iterator = "2.3.0"
-serde = { version = "1.0.228", features = ["derive"] }
+serde = { workspace = true }

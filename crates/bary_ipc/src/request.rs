@@ -15,6 +15,9 @@ pub enum ServerRequest {
     RequestPlayerId,
     Rebroadcast(String),
     SetSimSpeed(u32),
+    SimSlower,
+    SimFaster,
+    ResetSimSpeed,
     Ack,
     Nack,
     /// request from the client for table blobs

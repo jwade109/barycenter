@@ -5,7 +5,7 @@ use early_returns::{ok_or_continue, some_or_continue};
 use std::collections::BTreeMap;
 
 pub fn spawn_asteroid(world: &mut World, ast: Asteroid, iso: Isometry2d) -> Ent {
-    let parent = world.spawner.spawn();
+    let parent = world.spawner.get_and_increment();
 
     let rmax = (ast.max_radius() / TERRAIN_CHUNK_WIDTH_METERS as f32).ceil() as i32;
 
@@ -45,8 +45,7 @@ pub fn spawn_asteroid(world: &mut World, ast: Asteroid, iso: Isometry2d) -> Ent 
                     let mut tile = TerrainTile::new(parent, material);
                     tile.set_light_level(10);
 
-                    let tile_id = world.spawner.spawn();
-                    world.terrain_tiles.spawn(tile_id, tile);
+                    let tile_id = world.terrain_tiles.spawn_new(tile);
                     tiles.insert(index, tile_id);
 
                     if tile.is_visible() {
@@ -65,7 +64,7 @@ pub fn spawn_asteroid(world: &mut World, ast: Asteroid, iso: Isometry2d) -> Ent 
 
             chunk.tiles = tiles;
 
-            let chunk_id = world.spawner.spawn();
+            let chunk_id = world.spawner.get_and_increment();
             world.terrain_chunks.spawn(chunk_id, chunk);
             chunks.insert(chunk_index, chunk_id);
         }
@@ -121,7 +120,7 @@ pub fn add_terrain_tile(
         return Err(BaryError::TileAlreadyExists);
     }
 
-    let tile_id = world.spawner.spawn();
+    let tile_id = world.spawner.get_and_increment();
     let tile = TerrainTile::new(chunk_id, material);
     chunk.tiles.insert(l, tile_id);
     if tile.is_visible() {

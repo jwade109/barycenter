@@ -1,6 +1,6 @@
 use crate::*;
 use bary_ipc::{ClientNode, ClientTelemetry, ServerResponse};
-use bary_sim::{World, WorldDelta, apply_delta, update_world};
+use bary_sim::{World, WorldDelta, apply_delta};
 use log::error;
 
 pub struct MultiplayerBackend {
@@ -45,7 +45,7 @@ impl MultiplayerBackend {
 
     fn on_driver_packet(&mut self, ticks: u64, deltas: Vec<WorldDelta>) {
         while self.world.ticks + 1 < ticks {
-            update_world(&mut self.world);
+            apply_delta(&mut self.world, WorldDelta::PhysicsTick);
         }
 
         if self.world.ticks % 25 == 0 {
@@ -59,7 +59,7 @@ impl MultiplayerBackend {
         }
 
         if self.world.ticks < ticks {
-            update_world(&mut self.world);
+            apply_delta(&mut self.world, WorldDelta::PhysicsTick);
         }
     }
 
@@ -172,6 +172,18 @@ impl Backend for MultiplayerBackend {
         self.set_sim_speed(speed);
     }
 
+    fn decrease_sim_speed(&mut self) {
+        self.node.send(ServerRequest::SimSlower);
+    }
+
+    fn increase_sim_speed(&mut self) {
+        self.node.send(ServerRequest::SimFaster);
+    }
+
+    fn reset_sim_speed(&mut self) {
+        self.node.send(ServerRequest::ResetSimSpeed);
+    }
+
     fn request_world_download(&mut self) {
         self.request_world_download();
     }
@@ -180,8 +192,8 @@ impl Backend for MultiplayerBackend {
         Some(&self.node)
     }
 
-    fn username(&self) -> Option<&str> {
-        Some(&self.username)
+    fn username(&self) -> &String {
+        &self.username
     }
 
     fn update(&mut self) -> Vec<BackendEvent> {
