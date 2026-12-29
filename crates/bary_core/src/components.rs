@@ -116,6 +116,14 @@ impl<E> Components<E> {
         self.values.get(&id)
     }
 
+    pub fn expect(&self, id: Ent, desc: &str) -> &E {
+        if let Some(val) = self.get(id) {
+            return val;
+        } else {
+            panic!("Failed to get ID {id}: {desc}");
+        }
+    }
+
     pub fn require(&self, id: Ent) -> &E {
         self.values.get(&id).unwrap()
     }

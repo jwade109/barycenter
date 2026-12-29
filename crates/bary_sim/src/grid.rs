@@ -34,6 +34,11 @@ pub struct VehicleGrid {
     pub prop: Propagator,
 }
 
+pub struct GridRaycast {
+    pub sample_points: Vec<DVec2>,
+    pub edges: Vec<DVec2>,
+}
+
 impl VehicleGrid {
     pub fn empty() -> Self {
         Self::with_name("", None)
@@ -159,6 +164,28 @@ impl VehicleGrid {
     pub fn get_parts_at(&self, p: PartCoord) -> Option<&PartOccupancy> {
         let p = (p.0.x, p.0.y);
         self.occupancy.get(&p)
+    }
+
+    /// Calculates a raycast of the grid.
+    pub fn raycast(&self, start: DVec2, angle: f64) -> GridRaycast {
+        let r = self.bounding_radius() as f64;
+        let u = rotate_f64(DVec2::X, angle);
+        let mut cast = GridRaycast {
+            sample_points: Vec::new(),
+            edges: Vec::new(),
+        };
+        let mut was_inside = true;
+        for s in linspace_f64(0.0, r, 100) {
+            let p = start + u * s;
+            cast.sample_points.push(p);
+            let pc = PartCoord::from_meters_floored(p);
+            let is_inside = self.get_parts_at(pc).is_some();
+            if is_inside != was_inside {
+                cast.edges.push(p);
+            }
+            was_inside = is_inside;
+        }
+        cast
     }
 
     pub fn update_bounds(&mut self) {

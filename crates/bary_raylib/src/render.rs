@@ -479,6 +479,8 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
     draw_compass_shader(d, client, world, &camera);
 
+    draw_grid_raycast(d, client, world, &camera);
+
     // draw_imgui(d, gui, assets);
 
     // draw_animation(d, assets);
@@ -486,6 +488,47 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
     // draw_item_menu(d, (300, 200).into());
 
     // draw_test_isos(&mut d)
+}
+
+fn draw_grid_raycast(d: &mut RaylibDrawHandle, client: &FrontEnd, world: &World, camera: &Camera) {
+    let mouse = some_or_return!(client.mouse_screen_position);
+    dbg!(client.player_id);
+    let player_id = some_or_return!(client.player_id);
+    let player = world
+        .players
+        .expect(player_id, "Expected a player for raycast");
+    let PlayerPosition::Attached { grid_id, pos, .. } = player.pos else {
+        return;
+    };
+    let grid = world.grids.expect(grid_id, "Expected a grid for raycast");
+    let mouse_world = screen_to_world(camera, mouse, client.screen_dims);
+
+    let start_in_frame = pos.tr();
+    let start_world = (grid.origin() * pos).tr();
+
+    let angle = (mouse_world - start_world).to_angle() - grid.pos().rotation;
+
+    let result = grid.raycast(start_in_frame, angle);
+
+    let u = get_world_to_screen(camera, start_world, client.screen_dims);
+    let v = mouse;
+
+    let u = glam_to_raylib(u);
+    let v = glam_to_raylib(v);
+
+    d.draw_line_v(u, v, Color::PINK);
+
+    for p in result.sample_points {
+        let p = grid.origin() * Isometry2d::new(p, 0.0);
+        let s = get_world_to_screen(camera, p.tr(), client.screen_dims);
+        d.draw_circle_v(glam_to_raylib(s), 5.0, Color::PURPLE);
+    }
+
+    for p in result.edges {
+        let p = grid.origin() * Isometry2d::new(p, 0.0);
+        let s = get_world_to_screen(camera, p.tr(), client.screen_dims);
+        d.draw_circle_v(glam_to_raylib(s), 8.0, Color::YELLOW);
+    }
 }
 
 fn draw_compass_shader(
