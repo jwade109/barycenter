@@ -588,7 +588,7 @@ fn draw_parts_under_players(d: &mut RaylibDrawHandle, world: &World) {
                     1.0,
                 );
             }
-            draw_grid_coord(d, grid.origin(), p, Color::RED, true);
+            draw_grid_coord(d, grid.origin(), p, Color::ORANGE.alpha(0.2), true);
         }
     }
 }
@@ -1328,14 +1328,26 @@ pub fn draw_parts(d: &mut RaylibDrawHandle, world: &World, client: &FrontEnd, ca
                 let scale = camera.zoom / 20.0;
                 d.draw_texture_ex(sprite, p, angle.to_degrees(), scale, tint);
 
-                if part.construction.progress < 100 {
-                    let alpha = 1.0 - part.construction.progress as f64 / 100.0;
-                    let rec = Rectangle::new(p.x, p.y, scale * 8.0, scale * 8.0);
+                let dims = part.region.part_aligned_dims().to_meters();
+
+                if !part.construction.is_done() {
+                    let progress = 1.0 - part.construction.pct();
+
+                    let mut w = dims.x * scale * 20.0;
+                    let mut h = dims.y * scale * 20.0;
+
+                    if w < h {
+                        h *= progress;
+                    } else {
+                        w *= progress;
+                    }
+
+                    let rec = Rectangle::new(p.x, p.y, w, h);
                     d.draw_rectangle_pro(
                         rec,
                         Vector2::zero(),
                         angle.to_degrees(),
-                        Color::RED.alpha(alpha as f32),
+                        Color::PURPLE.alpha(0.9),
                     );
                 }
             }

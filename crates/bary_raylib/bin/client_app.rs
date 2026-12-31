@@ -315,6 +315,10 @@ impl GameApp {
             SimulationEvent::Piloting(id, username) => {
                 info!("{username} is piloting {id}");
             }
+            SimulationEvent::BuiltPart(id) => {
+                let s = format!("Built a part: {}", id);
+                self.frontend.spawn_animation(s, true)
+            }
         }
     }
 

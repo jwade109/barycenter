@@ -5,8 +5,8 @@ use log::{info, warn};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Instruction, NOMINAL_DT, Planet, Propagator, VehicleGrid, World, get_primary_cpu_id,
-    set_cpu_instruction,
+    Instruction, NOMINAL_DT, Planet, Propagator, SimulationEvent, VehicleGrid, World,
+    get_primary_cpu_id, set_cpu_instruction,
 };
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
@@ -303,7 +303,23 @@ impl Player {
         let vel = *vel;
 
         if let Some(parts) = parts_below_new_pos {
-            warn!("Build these parts: {parts:?}");
+            if ctrl.is_relative_braking {
+                for (_, part_id) in parts.iter() {
+                    let part = world.parts.expect_mut(part_id, "Part for construction");
+                    if part.construction.is_done() {
+                        continue;
+                    }
+                    if part.construction.build() {
+                        info!("Just built part: {part:?}");
+                        let proto = world
+                            .prototypes
+                            .expect(part.prototype, "Prototype for construction");
+                        dbg!(proto);
+                        world.events.send(SimulationEvent::BuiltPart(part_id));
+                    }
+                    break;
+                }
+            }
         } else {
             player.detach(grid, pos, vel);
         }

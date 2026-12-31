@@ -124,6 +124,14 @@ impl<E> Components<E> {
         }
     }
 
+    pub fn expect_mut(&mut self, id: Ent, desc: &str) -> &mut E {
+        if let Ok(val) = self.try_get_mut(id) {
+            return val;
+        } else {
+            panic!("Failed to get ID {id}: {desc}");
+        }
+    }
+
     pub fn require(&self, id: Ent) -> &E {
         self.values.get(&id).unwrap()
     }

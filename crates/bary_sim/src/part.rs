@@ -17,5 +17,35 @@ pub struct Part {
 
 #[derive(Debug, Deserialize, Serialize, Clone, Copy)]
 pub struct ConstructionState {
-    pub progress: u8,
+    progress: u16,
+    max: u16,
+}
+
+impl ConstructionState {
+    pub fn new(max: u16) -> Self {
+        Self { progress: 0, max }
+    }
+
+    pub fn built(max: u16) -> Self {
+        Self { progress: max, max }
+    }
+
+    pub fn pct(&self) -> f32 {
+        self.progress as f32 / self.max as f32
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.progress == self.max
+    }
+
+    /// Increments the build progress towards completion.
+    /// Returns true if the build was just completed.
+    pub fn build(&mut self) -> bool {
+        if self.progress < self.max {
+            self.progress += 1;
+            self.progress == self.max
+        } else {
+            false
+        }
+    }
 }

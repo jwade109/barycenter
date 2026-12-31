@@ -159,6 +159,8 @@ pub fn insert_part(
         get_proto_by_name(&world.prototypes, &instance.name).ok_or(BaryError::BadPartName)?;
     let proto = world.prototypes.try_get(proto_id)?;
 
+    let max_construction = instance.region.cell_count() as u16 * 10;
+
     let part = Part {
         region: instance.region,
         layer: instance.layer(),
@@ -166,7 +168,7 @@ pub fn insert_part(
         prototype: proto_id,
         grid_id,
         classification: proto.classification(),
-        construction: ConstructionState { progress: 0 },
+        construction: ConstructionState::new(max_construction),
     };
 
     let part_id = world.parts.spawn_new(part);
@@ -776,6 +778,7 @@ pub struct WorldUpdate {
 pub enum SimulationEvent {
     Transmission(ReceivedTransmission),
     Piloting(String, Ent),
+    BuiltPart(Ent),
 }
 
 pub(crate) fn update_world(world: &mut World) -> WorldUpdate {

@@ -50,9 +50,9 @@ impl PartOccupancy {
 
     pub fn iter(&self) -> impl Iterator<Item = (PartLayer, Ent)> + use<'_> {
         [
-            self.internal.map(|e| (PartLayer::Internal, e)),
-            self.structural.map(|e| (PartLayer::Structural, e)),
             self.external.map(|e| (PartLayer::Exterior, e)),
+            self.structural.map(|e| (PartLayer::Structural, e)),
+            self.internal.map(|e| (PartLayer::Internal, e)),
             self.plumbing.map(|e| (PartLayer::Plumbing, e)),
         ]
         .into_iter()
