@@ -285,6 +285,11 @@ impl Player {
 
         let dv = (target_vel - vel.translation) * 0.2;
         vel.translation += dv;
+
+        if vel.translation.length() < 1E-8 {
+            vel.translation = DVec2::ZERO;
+        }
+
         pos.translation += vel.translation * NOMINAL_DT;
 
         let target_rot = ctrl.a.to_i8() as f64 * 6.0;

@@ -34,6 +34,7 @@ pub struct VehicleGrid {
     pub prop: Propagator,
 }
 
+#[derive(Debug)]
 pub struct GridRaycast {
     pub sample_points: Vec<DVec2>,
     pub edges: Vec<DVec2>,
@@ -166,6 +167,24 @@ impl VehicleGrid {
         self.occupancy.get(&p)
     }
 
+    fn recurse_on_edge(&self, a: DVec2, b: DVec2, exiting: bool) -> DVec2 {
+        if a.distance(b) < 0.001 {
+            return a;
+        }
+
+        let middle = (a + b) / 2.0;
+
+        let inside = self
+            .get_parts_at(PartCoord::from_meters_floored(middle))
+            .is_some();
+
+        if inside == exiting {
+            self.recurse_on_edge(middle, b, exiting)
+        } else {
+            self.recurse_on_edge(a, middle, exiting)
+        }
+    }
+
     /// Calculates a raycast of the grid.
     pub fn raycast(&self, start: DVec2, angle: f64) -> GridRaycast {
         let r = self.bounding_radius() as f64;
@@ -175,15 +194,22 @@ impl VehicleGrid {
             edges: Vec::new(),
         };
         let mut was_inside = true;
-        for s in linspace_f64(0.0, r, 100) {
-            let p = start + u * s;
+        let mut prev_point = None;
+        let mut p = start;
+        let delta_pos = u * 0.05;
+        while p.distance(self.centroid()) < r {
             cast.sample_points.push(p);
             let pc = PartCoord::from_meters_floored(p);
             let is_inside = self.get_parts_at(pc).is_some();
-            if is_inside != was_inside {
-                cast.edges.push(p);
+            if let Some(prev) = prev_point {
+                if is_inside != was_inside {
+                    let boundary = self.recurse_on_edge(prev, p, !is_inside);
+                    cast.edges.push(boundary);
+                }
             }
             was_inside = is_inside;
+            prev_point = Some(p);
+            p += delta_pos;
         }
         cast
     }
