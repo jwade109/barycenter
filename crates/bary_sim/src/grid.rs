@@ -648,7 +648,7 @@ mod tests {
         let grid = world.grids.try_get(grid_id).unwrap();
 
         assert_eq!(
-            grid.acc().tr() * grid.parts_mass.to_kg_f64(),
+            grid.body_fixed_accel().tr() * grid.parts_mass.to_kg_f64(),
             DVec2::new(400000.0, 320000.0)
         );
 
@@ -669,7 +669,7 @@ mod tests {
         let grid = world.grids.try_get(grid_id).unwrap();
 
         assert_eq!(
-            grid.acc().tr() * grid.parts_mass.to_kg_f64(),
+            grid.body_fixed_accel().tr() * grid.parts_mass.to_kg_f64(),
             DVec2::new(0.0, 320000.0)
         );
 
@@ -754,14 +754,14 @@ mod tests {
 
         grid.prop.set_pos(DVec2::ZERO.into());
 
-        let forces = grid.acc().tr() * grid.parts_mass.to_kg_f64();
+        let forces = grid.body_fixed_accel().tr() * grid.parts_mass.to_kg_f64();
 
         assert_eq!(forces, DVec2::new(3500.0, 0.0));
         assert_eq!(grid.acc().rotation, 0.0);
         assert_eq!(grid.parts_mass, Mass::kilograms(1000));
 
         // body frame acceleration should be 3.5 m/s^2
-        assert_eq!(grid.linear_acceleration(), DVec2::new(3.5, 0.0));
+        assert_eq!(grid.body_fixed_accel().tr(), DVec2::new(3.5, 0.0));
         assert_eq!(grid.angular_acceleration(), 0.0);
 
         // run the simulation for 2 seconds at 50 Hz
