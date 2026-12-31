@@ -12,4 +12,10 @@ pub struct Part {
     pub prototype: Ent,
     pub grid_id: Ent,
     pub classification: PartClassification,
+    pub construction: ConstructionState,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Copy)]
+pub struct ConstructionState {
+    pub progress: u8,
 }

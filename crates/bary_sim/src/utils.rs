@@ -166,6 +166,7 @@ pub fn insert_part(
         prototype: proto_id,
         grid_id,
         classification: proto.classification(),
+        construction: ConstructionState { progress: 0 },
     };
 
     let part_id = world.parts.spawn_new(part);

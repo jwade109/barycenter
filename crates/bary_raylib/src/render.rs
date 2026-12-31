@@ -492,7 +492,6 @@ pub fn draw_world(world: &World, client: &mut FrontEnd, d: &mut RaylibDrawHandle
 
 fn draw_grid_raycast(d: &mut RaylibDrawHandle, client: &FrontEnd, world: &World, camera: &Camera) {
     let mouse = some_or_return!(client.mouse_screen_position);
-    dbg!(client.player_id);
     let player_id = some_or_return!(client.player_id);
     let player = world
         .players
@@ -1311,18 +1310,33 @@ pub fn draw_parts(d: &mut RaylibDrawHandle, world: &World, client: &FrontEnd, ca
                     Color::WHITE.alpha(0.1)
                 };
 
-                if let Some(sprite) = client.assets.part_textures.get(&proto.name) {
-                    let part_iso = match part.region.rot() {
-                        Rotation::East => part.region.top_left_isometry(),
-                        Rotation::North => part.region.bottom_left_isometry(),
-                        Rotation::South => part.region.top_right_isometry(),
-                        Rotation::West => part.region.bottom_right_isometry(),
-                    };
+                let sprite = client
+                    .assets
+                    .part_textures
+                    .get(&proto.name)
+                    .expect(&format!("Expected sprite with name {}", proto.name));
 
-                    let iso = grid.origin() * part_iso;
-                    let (p, angle) = get_w2s_iso(camera, iso, client.screen_dims);
-                    let scale = camera.zoom / 20.0;
-                    d.draw_texture_ex(sprite, p, angle.to_degrees(), scale, tint);
+                let part_iso = match part.region.rot() {
+                    Rotation::East => part.region.top_left_isometry(),
+                    Rotation::North => part.region.bottom_left_isometry(),
+                    Rotation::South => part.region.top_right_isometry(),
+                    Rotation::West => part.region.bottom_right_isometry(),
+                };
+
+                let iso = grid.origin() * part_iso;
+                let (p, angle) = get_w2s_iso(camera, iso, client.screen_dims);
+                let scale = camera.zoom / 20.0;
+                d.draw_texture_ex(sprite, p, angle.to_degrees(), scale, tint);
+
+                if part.construction.progress < 100 {
+                    let alpha = 1.0 - part.construction.progress as f64 / 100.0;
+                    let rec = Rectangle::new(p.x, p.y, scale * 8.0, scale * 8.0);
+                    d.draw_rectangle_pro(
+                        rec,
+                        Vector2::zero(),
+                        angle.to_degrees(),
+                        Color::RED.alpha(alpha as f32),
+                    );
                 }
             }
 

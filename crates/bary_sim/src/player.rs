@@ -296,14 +296,15 @@ impl Player {
         vel.rotation += (target_rot - vel.rotation) * 0.2;
         pos.rotation += vel.rotation * NOMINAL_DT;
 
-        let parts_below_new_pos = grid
-            .get_parts_at(PartCoord::from_meters_floored(pos.translation))
-            .is_some();
+        let parts_below_new_pos =
+            grid.get_parts_at(PartCoord::from_meters_floored(pos.translation));
 
         let pos = *pos;
         let vel = *vel;
 
-        if !parts_below_new_pos {
+        if let Some(parts) = parts_below_new_pos {
+            warn!("Build these parts: {parts:?}");
+        } else {
             player.detach(grid, pos, vel);
         }
     }
