@@ -6,7 +6,9 @@ use log::{debug, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use crate::{NOMINAL_DT, Part, Propagator, RadioTransmission, Thruster, World, insert_part};
+use crate::{
+    NOMINAL_DT, Part, Propagator, RadioTransmission, Thruster, World, build_part, insert_part,
+};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct VehicleGrid {
@@ -475,7 +477,7 @@ impl VehicleGrid {
         let grid_id = world.spawner.get_and_increment();
         world.grids.spawn(grid_id, grid.clone());
         for (_id, instance) in bp.parts() {
-            insert_part(grid_id, world, instance, false)?;
+            insert_part(grid_id, world, instance, false, false)?;
         }
 
         if !bp.pipe_count() == 0 {
@@ -560,6 +562,14 @@ impl VehicleGrid {
             cpu.report_dv(dv_world);
         }
     }
+
+    pub(crate) fn build_all(world: &mut World, grid_id: Ent) -> BaryResult<()> {
+        let grid = world.grids.try_get(grid_id)?;
+        for id in grid.parts.clone() {
+            build_part(world, id)?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -612,8 +622,8 @@ mod tests {
             GridRegion::new((3, 3), Rotation::North, (4, 2)),
         );
 
-        let a_id = insert_part(grid_id, &mut world, &instance_a, true).unwrap();
-        let b_id = insert_part(grid_id, &mut world, &instance_b, true).unwrap();
+        let a_id = insert_part(grid_id, &mut world, &instance_a, true, true).unwrap();
+        let b_id = insert_part(grid_id, &mut world, &instance_b, true, true).unwrap();
 
         let grid = world.grids.try_get(grid_id).unwrap();
 
@@ -721,7 +731,7 @@ mod tests {
             region: GridRegion::new(insert_location, Rotation::East, dims),
         };
 
-        let thruster_id = insert_part(grid_id, &mut world, &instance, true).unwrap();
+        let thruster_id = insert_part(grid_id, &mut world, &instance, true, true).unwrap();
 
         let grid = world.grids.try_get(grid_id).expect("Expected a grid");
 

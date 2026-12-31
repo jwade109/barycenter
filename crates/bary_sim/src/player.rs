@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use bary_core::prelude::*;
 use bary_orbital::VehicleControl;
 use early_returns::ok_or_return;
@@ -5,7 +7,7 @@ use log::{info, warn};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Instruction, NOMINAL_DT, Planet, Propagator, SimulationEvent, VehicleGrid, World,
+    Instruction, NOMINAL_DT, Planet, Propagator, SimulationEvent, VehicleGrid, World, build_part,
     get_primary_cpu_id, set_cpu_instruction,
 };
 
@@ -302,6 +304,8 @@ impl Player {
         let pos = *pos;
         let vel = *vel;
 
+        let mut part_built = None;
+
         if let Some(parts) = parts_below_new_pos {
             if ctrl.is_relative_braking {
                 for (_, part_id) in parts.iter() {
@@ -316,12 +320,17 @@ impl Player {
                             .expect(part.prototype, "Prototype for construction");
                         dbg!(proto);
                         world.events.send(SimulationEvent::BuiltPart(part_id));
+                        part_built = Some(part_id);
                     }
                     break;
                 }
             }
         } else {
             player.detach(grid, pos, vel);
+        }
+
+        if let Some(part_id) = part_built {
+            build_part(world, part_id).unwrap();
         }
     }
 

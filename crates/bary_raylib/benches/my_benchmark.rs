@@ -13,7 +13,7 @@ fn criterion_benchmark(c: &mut Criterion) {
     let mut world = WorldBuilder::new()
         .test_assets()
         .blueprint("pollux")
-        .spawn("pollux", "polly", (0.0, 0.0, 0.0))
+        .spawn("pollux", "polly", (0.0, 0.0, 0.0), true)
         .waypoint("polly", (100.0, 200.0, 0.0))
         .build();
 
@@ -28,7 +28,7 @@ fn criterion_benchmark(c: &mut Criterion) {
     let mut world = WorldBuilder::new()
         .test_assets()
         .blueprint("bellerophon")
-        .spawn("bellerophon", "billy", (0.0, 0.0, 0.0))
+        .spawn("bellerophon", "billy", (0.0, 0.0, 0.0), true)
         .waypoint("billy", (100.0, 200.0, 0.0))
         .build();
 

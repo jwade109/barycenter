@@ -48,7 +48,7 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
                 layer,
                 region,
             };
-            insert_part(grid_id, world, instance, true)?;
+            insert_part(grid_id, world, instance, true, true)?;
             Ok(())
         }
         WorldDelta::FastForwardTo(tick) => {
@@ -103,7 +103,7 @@ pub fn apply_delta(world: &mut World, delta: WorldDelta) -> BaryResult<()> {
                 layer,
                 region,
             };
-            _ = insert_part(grid_id, world, &instance, true);
+            _ = insert_part(grid_id, world, &instance, true, true);
             Ok(())
         }
         WorldDelta::DestroyPartAt { loc, layer } => {

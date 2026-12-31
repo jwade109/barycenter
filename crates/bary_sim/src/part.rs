@@ -22,7 +22,7 @@ pub struct ConstructionState {
 }
 
 impl ConstructionState {
-    pub fn new(max: u16) -> Self {
+    pub fn unbuilt(max: u16) -> Self {
         Self { progress: 0, max }
     }
 
@@ -47,5 +47,9 @@ impl ConstructionState {
         } else {
             false
         }
+    }
+
+    pub fn build_all(&mut self) {
+        self.progress = self.max;
     }
 }

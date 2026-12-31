@@ -1310,6 +1310,9 @@ pub fn draw_parts(d: &mut RaylibDrawHandle, world: &World, client: &FrontEnd, ca
                     Color::WHITE.alpha(0.1)
                 };
 
+                let pct = part.construction.pct();
+                let tint = tint.alpha(pct * 0.8 + 0.2);
+
                 let sprite = client
                     .assets
                     .part_textures
@@ -1347,7 +1350,7 @@ pub fn draw_parts(d: &mut RaylibDrawHandle, world: &World, client: &FrontEnd, ca
                         rec,
                         Vector2::zero(),
                         angle.to_degrees(),
-                        Color::PURPLE.alpha(0.9),
+                        Color::BLUE.alpha(0.3),
                     );
                 }
             }

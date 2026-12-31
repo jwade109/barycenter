@@ -412,6 +412,8 @@ mod tests {
 
         let grid_id = spawn_grid_with_random_name(&mut world, "pollux").unwrap();
 
+        VehicleGrid::build_all(&mut world, grid_id).unwrap();
+
         assert_eq!(world.parts.len(), 98);
         assert_eq!(world.thrusters.len(), 18);
 
@@ -423,7 +425,7 @@ mod tests {
             GridRegion::new((2, 20), Rotation::East, dims),
         );
 
-        let id = insert_part(grid_id, &mut world, &instance, true).unwrap();
+        let id = insert_part(grid_id, &mut world, &instance, true, true).unwrap();
 
         assert_world_is_consistent(&world);
 
@@ -529,7 +531,7 @@ mod tests {
             GridRegion::new((0, 0), Rotation::East, (3, 3)),
         );
 
-        let result = insert_part(id, &mut world, &instance, true);
+        let result = insert_part(id, &mut world, &instance, true, true);
 
         assert_eq!(result, Err(BaryError::BadPartName));
 
@@ -539,7 +541,7 @@ mod tests {
             GridRegion::new((0, 0), Rotation::East, (3, 3)),
         );
 
-        let result = insert_part(Ent(103), &mut world, &instance, true);
+        let result = insert_part(Ent(103), &mut world, &instance, true, true);
 
         assert_eq!(result, Err(BaryError::EntityNotFound(Ent(103))));
 
@@ -568,7 +570,7 @@ mod tests {
         let instance = PartInstance::from_prototype(cargo_proto, (0, 0).into(), Rotation::East);
 
         let grid_id = spawn_empty_grid(&mut world, "whatever");
-        _ = insert_part(grid_id, &mut world, &instance, true);
+        _ = insert_part(grid_id, &mut world, &instance, true, true);
 
         let (_mass, com) =
             get_grid_physical_props_by_id(grid_id, &world.grids, &world.parts).unwrap();
@@ -599,7 +601,7 @@ mod tests {
             region: GridRegion::new(insertion_point, Rotation::East, (2, 2)),
         };
 
-        let result = insert_part(grid_id, &mut world, &instance, true);
+        let result = insert_part(grid_id, &mut world, &instance, true, true);
         assert!(result.is_ok());
 
         let part_dims = instance.region.grid_aligned_dims().to_meters();
@@ -666,7 +668,7 @@ mod tests {
             region,
         };
 
-        let thruster_id = insert_part(grid_id, &mut world, &instance, true).unwrap();
+        let thruster_id = insert_part(grid_id, &mut world, &instance, true, true).unwrap();
 
         _ = set_thruster_state(thruster_id, &mut world, 1.0);
 
@@ -811,7 +813,7 @@ mod tests {
         let mut world = WorldBuilder::new()
             .test_assets()
             .blueprint("pollux")
-            .spawn("pollux", "fran", Isometry2d::ZERO)
+            .spawn("pollux", "fran", Isometry2d::ZERO, true)
             .waypoint("fran", waypoint)
             .build();
 
@@ -849,7 +851,7 @@ mod tests {
         let mut world = WorldBuilder::new()
             .test_assets()
             .blueprint("pollux")
-            .spawn("pollux", "harriet", (0.0, 0.0, 0.0))
+            .spawn("pollux", "harriet", (0.0, 0.0, 0.0), true)
             .build();
 
         let grid_id = get_grid_by_name(&world.grids, "harriet").unwrap();
@@ -911,7 +913,7 @@ mod tests {
         let mut world = WorldBuilder::new()
             .test_assets()
             .blueprint("pollux")
-            .spawn("pollux", "ted", (0.0, 0.0, 0.0))
+            .spawn("pollux", "ted", (0.0, 0.0, 0.0), true)
             .build();
 
         let grid_id = get_grid_by_name(&world.grids, "ted").unwrap();
@@ -959,7 +961,7 @@ mod tests {
         let mut world = WorldBuilder::new()
             .test_assets()
             .blueprint("pollux")
-            .spawn("pollux", "julia", (0.0, 0.0, 0.0))
+            .spawn("pollux", "julia", (0.0, 0.0, 0.0), true)
             .build();
 
         let grid_id = get_grid_by_name(&world.grids, "julia").unwrap();

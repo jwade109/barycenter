@@ -17,8 +17,8 @@
       mu: 3000
       soi: 10000
 
-- !SpawnShip [["remora", 0], "Roisin", { translation: [220.0, 90.0], rotation: 2.0 }]
+- !SpawnShip [["remora", 0], "Roisin", { translation: [220.0, 90.0], rotation: 2.0 }, false]
 - !SetVelocity { translation: [-1.0, 3.0], rotation: 0 }
 
-- !SpawnShip [["bellerophon", 0], "Gerri", { translation: [500.0, 500.0], rotation: 0.3 }]
+- !SpawnShip [["bellerophon", 0], "Gerri", { translation: [500.0, 500.0], rotation: 0.3 }, false]
 - !SetVelocity { translation: [-1.5, 1.2], rotation: 0.02 }

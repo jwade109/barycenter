@@ -141,11 +141,77 @@ pub fn set_as_orbital_parent(world: &mut World, grid_id: Ent, planet_id: Ent) ->
     Ok(())
 }
 
+pub fn build_part(world: &mut World, part_id: Ent) -> BaryResult<()> {
+    info!("Building part {part_id}");
+
+    let part = world.parts.try_get_mut(part_id)?;
+
+    part.construction.build_all();
+
+    let grid = world.grids.try_get_mut(part.grid_id)?;
+    let proto = world.prototypes.try_get(part.prototype)?;
+
+    if let Some(inv) = &proto.inventory_data {
+        debug_assert!(!world.inventories.has_entity(part_id));
+        let slots = inv
+            .slots
+            .iter()
+            .map(|data| {
+                InvSlot::new(
+                    Volume::liters_f32(data.volume_liters),
+                    data.filter.clone(),
+                    data.is_fluid.unwrap_or(false),
+                    (data.min.into(), data.max.into()),
+                )
+            })
+            .collect();
+
+        let inventory = Inventory::from_slots(slots);
+        world.inventories.spawn(part_id, inventory);
+    }
+    if let Some(data) = &proto.machine_data {
+        debug_assert!(!world.machines.has_entity(part_id));
+        let machine = data.clone().into_machine();
+        world.machines.spawn(part_id, machine);
+    }
+    if let Some(proto) = &proto.thruster_data {
+        debug_assert!(!world.thrusters.has_entity(part_id));
+        let thruster = Thruster::from_proto(proto);
+        world.thrusters.spawn(part_id, thruster);
+        grid.thrusters.insert(part_id);
+    }
+    if let Some(_data) = &proto.computer_data {
+        debug_assert!(!world.computers.has_entity(part_id));
+        debug_assert!(!world.lights.has_entity(part_id));
+        let cpu = Computer::new(part.prototype);
+        world.computers.spawn(part_id, cpu);
+        grid.computers.insert(part_id);
+
+        let light_idx = world.lights.len();
+        let light = Light::new(light_idx as u32);
+        world.lights.spawn(part_id, light);
+        grid.lights.insert(part_id);
+    }
+    if let Some(debug) = &proto.debug_portal_data {
+        debug_assert!(!world.debug_portals.has_entity(part_id));
+        let portal = DebugPortal::from_proto(*debug);
+        world.debug_portals.spawn(part_id, portal);
+    }
+    if let Some(ex) = &proto.excavator_data {
+        debug_assert!(!world.excavators.has_entity(part_id));
+        let excavator = Excavator::from_proto(ex);
+        world.excavators.spawn(part_id, excavator);
+    }
+
+    Ok(())
+}
+
 /// Inserts a part into an existing grid.
 pub fn insert_part(
     grid_id: Ent,
     world: &mut World,
     instance: &PartInstance,
+    build: bool,
     update_props: bool,
 ) -> BaryResult<Ent> {
     let grid = world.grids.try_get_mut(grid_id)?;
@@ -168,55 +234,14 @@ pub fn insert_part(
         prototype: proto_id,
         grid_id,
         classification: proto.classification(),
-        construction: ConstructionState::new(max_construction),
+        construction: ConstructionState::unbuilt(max_construction),
     };
 
     let part_id = world.parts.spawn_new(part);
     grid.mark_occupied(instance.region, instance.layer(), part_id);
 
-    if let Some(inv) = &proto.inventory_data {
-        let slots = inv
-            .slots
-            .iter()
-            .map(|data| {
-                InvSlot::new(
-                    Volume::liters_f32(data.volume_liters),
-                    data.filter.clone(),
-                    data.is_fluid.unwrap_or(false),
-                    (data.min.into(), data.max.into()),
-                )
-            })
-            .collect();
-
-        let inventory = Inventory::from_slots(slots);
-        world.inventories.spawn(part_id, inventory);
-    }
-    if let Some(data) = &proto.machine_data {
-        let machine = data.clone().into_machine();
-        world.machines.spawn(part_id, machine);
-    }
-    if let Some(proto) = &proto.thruster_data {
-        let thruster = Thruster::from_proto(proto);
-        world.thrusters.spawn(part_id, thruster);
-        grid.thrusters.insert(part_id);
-    }
-    if let Some(_data) = &proto.computer_data {
-        let cpu = Computer::new(proto_id);
-        world.computers.spawn(part_id, cpu);
-        grid.computers.insert(part_id);
-
-        let light_idx = world.lights.len();
-        let light = Light::new(light_idx as u32);
-        world.lights.spawn(part_id, light);
-        grid.lights.insert(part_id);
-    }
-    if let Some(debug) = &proto.debug_portal_data {
-        let portal = DebugPortal::from_proto(*debug);
-        world.debug_portals.spawn(part_id, portal);
-    }
-    if let Some(ex) = &proto.excavator_data {
-        let excavator = Excavator::from_proto(ex);
-        world.excavators.spawn(part_id, excavator);
+    if build {
+        build_part(world, part_id)?;
     }
 
     if update_props {
@@ -303,7 +328,7 @@ pub fn duplicate_part_to_new_grid(world: &mut World, part_id: Ent) -> BaryResult
     let new_grid_id = spawn_empty_grid(world, new_name);
     VehicleGrid::set_grid_pose(world, new_grid_id, new_part_pose)?;
     VehicleGrid::set_grid_vel(world, new_grid_id, new_grid_vel)?;
-    let new_part_id = insert_part(new_grid_id, world, &instance, true)?;
+    let new_part_id = insert_part(new_grid_id, world, &instance, true, true)?;
     Ok(new_part_id)
 }
 
@@ -1316,7 +1341,7 @@ mod tests {
         let mut world = WorldBuilder::new()
             .test_assets()
             .blueprint(("pollux", 2))
-            .spawn(("pollux", 2), "Bob", Isometry2d::ZERO)
+            .spawn(("pollux", 2), "Bob", Isometry2d::ZERO, true)
             .build();
 
         let parent_id = get_grid_by_name(&world.grids, "Bob").expect("Expected Bob's ID");
@@ -1334,8 +1359,8 @@ mod tests {
             .test_assets()
             .blueprint(("pollux", 2))
             .blueprint(("remora", 0))
-            .spawn(("pollux", 2), "Bob", Isometry2d::ZERO)
-            .spawn(("remora", 0), "Holly", (200.0, 200.0, 0.0))
+            .spawn(("pollux", 2), "Bob", Isometry2d::ZERO, true)
+            .spawn(("remora", 0), "Holly", (200.0, 200.0, 0.0), true)
             .build();
 
         let parent_id = get_grid_by_name(&world.grids, "Bob").expect("Expected Bob's ID");
@@ -1357,7 +1382,7 @@ mod tests {
         let mut world = WorldBuilder::new()
             .test_assets()
             .blueprint(("pollux", 2))
-            .spawn(("pollux", 2), "Bob", Isometry2d::ZERO)
+            .spawn(("pollux", 2), "Bob", Isometry2d::ZERO, true)
             .build();
 
         world.pipes.clear();
@@ -1409,14 +1434,14 @@ mod tests {
         let mut w1 = WorldBuilder::new()
             .test_assets()
             .blueprint("remora")
-            .spawn("remora", "", Isometry2d::ZERO)
+            .spawn("remora", "", Isometry2d::ZERO, true)
             .waypoint("remora", (100.0, 400.0, 0.1))
             .build();
 
         let mut w2 = WorldBuilder::new()
             .test_assets()
             .blueprint("remora")
-            .spawn("remora", "", Isometry2d::ZERO)
+            .spawn("remora", "", Isometry2d::ZERO, true)
             .waypoint("remora", (100.0, 400.0, 0.1))
             .build();
 
@@ -1446,9 +1471,9 @@ mod tests {
             .blueprint("remora")
             .blueprint("bellerophon")
             .blueprint("foundation")
-            .spawn("pollux", "billy", (120.0, 43.0, 0.4))
-            .spawn("remora", "sally", (-30.0, 21.0, -0.1))
-            .spawn("bellerophon", "eisenhower", (50.0, 109.0, 1.4))
+            .spawn("pollux", "billy", (120.0, 43.0, 0.4), true)
+            .spawn("remora", "sally", (-30.0, 21.0, -0.1), true)
+            .spawn("bellerophon", "eisenhower", (50.0, 109.0, 1.4), true)
             .waypoint("pollux", (50.0, 300.0, 0.2))
             .build();
 
@@ -1477,7 +1502,7 @@ mod tests {
         let mut world = WorldBuilder::new()
             .test_assets()
             .blueprint("remora")
-            .spawn("remora", "ursula", Isometry2d::ZERO)
+            .spawn("remora", "ursula", Isometry2d::ZERO, true)
             .build();
 
         let grid_id = get_grid_by_name(&world.grids, "ursula").unwrap();
@@ -1488,7 +1513,7 @@ mod tests {
         for (_id, instance) in bp.parts() {
             let mut instance = instance.clone();
             instance.region.shift((20, 20).into());
-            assert!(insert_part(grid_id, &mut world, &instance, true).is_ok());
+            assert!(insert_part(grid_id, &mut world, &instance, true, true).is_ok());
         }
 
         let next_id = world.spawner.next();
@@ -1554,7 +1579,7 @@ mod tests {
         let mut world = WorldBuilder::new()
             .test_assets()
             .blueprint("bellerophon")
-            .spawn("bellerophon", "kyle", (0.0, 0.0, 0.3))
+            .spawn("bellerophon", "kyle", (0.0, 0.0, 0.3), true)
             .build();
 
         let grid_id = get_grid_by_name(&world.grids, "kyle").unwrap();
@@ -1683,7 +1708,7 @@ mod tests {
 
         let pl = GridRegion::new((-3, 2), Rotation::North, proto.dims);
         let instance = PartInstance::new("test-cargo", PartLayer::Internal, pl);
-        let part_id = insert_part(grid_id, &mut world, &instance, true).unwrap();
+        let part_id = insert_part(grid_id, &mut world, &instance, true, true).unwrap();
 
         for part in world.parts.values() {
             println!("- {:?}", part);

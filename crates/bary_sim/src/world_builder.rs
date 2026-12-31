@@ -12,7 +12,7 @@ use std::{
 #[derive(Debug, Clone, Deserialize, Serialize)]
 enum WorldBuilderCommand {
     LoadBlueprint(BlueprintId),
-    SpawnShip(BlueprintId, String, Isometry2d),
+    SpawnShip(BlueprintId, String, Isometry2d, bool),
     SpawnPart(String),
     SetVelocity(Isometry2d),
     ModifyWorld(WorldDelta),
@@ -74,9 +74,10 @@ impl WorldBuilder {
         bp_id: impl Into<BlueprintId>,
         name: impl Into<String>,
         iso: impl Into<Isometry2d>,
+        built: bool,
     ) -> Self {
         let name = name.into();
-        let cmd = WorldBuilderCommand::SpawnShip(bp_id.into(), name, iso.into());
+        let cmd = WorldBuilderCommand::SpawnShip(bp_id.into(), name, iso.into(), built);
         self.commands.push(cmd);
         self
     }
@@ -153,7 +154,7 @@ impl WorldBuilder {
                     world.blueprints.spawn_new(bp);
                 }
             }
-            WorldBuilderCommand::SpawnShip(bp_id, name, iso) => {
+            WorldBuilderCommand::SpawnShip(bp_id, name, iso, built) => {
                 let id = if name.is_empty() {
                     spawn_grid_with_random_name(world, bp_id)
                 } else {
@@ -162,6 +163,10 @@ impl WorldBuilder {
 
                 match id {
                     Ok(id) => {
+                        if built {
+                            _ = VehicleGrid::build_all(world, id);
+                        }
+
                         self.cursor_grid = Some(id);
                         _ = VehicleGrid::set_grid_pose(world, id, iso);
                         if let Some(planet_id) = self.cursor_planet {

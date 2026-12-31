@@ -46,7 +46,7 @@ fn run_simulation(
     let mut world = WorldBuilder::new()
         .assets()
         .blueprint(bp_name)
-        .spawn(bp_name, "simba", (0.0, 0.0, 0.0))
+        .spawn(bp_name, "simba", (0.0, 0.0, 0.0), true)
         .build();
 
     let grid_id = get_grid_by_name(&world.grids, "simba").unwrap();
