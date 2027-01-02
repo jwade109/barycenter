@@ -195,6 +195,29 @@ impl GridRegion {
 
         self.origin() + v.into()
     }
+
+    pub fn less_broken_origin_isometry(&self) -> Isometry2d {
+        let mut local_part_iso = self.origin_isometry();
+        // TODO why the hell is this necessary
+        local_part_iso.rotation /= 2.0;
+        local_part_iso
+    }
+
+    pub fn test_lattice_isometry(&self) -> Vec<Isometry2d> {
+        let local_part_iso = self.less_broken_origin_isometry();
+        let mut ret = Vec::new();
+        for x in 0..=self.part_local_dims.x + 3 {
+            for y in 0..=self.part_local_dims.y + 1 {
+                let x = x as f64 * PartCoord::CELL_WIDTH as f64;
+                let y = y as f64 * PartCoord::CELL_WIDTH as f64;
+                // let a = 1.0 / (1.0 + x.powi(2) + y.powi(2));
+                let offset = local_part_iso.local_x() * x + local_part_iso.local_y() * y;
+                let iso = local_part_iso.offset(offset);
+                ret.push(iso);
+            }
+        }
+        ret
+    }
 }
 
 impl std::ops::Add<PartCoord> for GridRegion {

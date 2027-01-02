@@ -645,6 +645,7 @@ mod tests {
             mass: Mass::kilograms(1000),
             dims: UVec2::new(4, 2),
             layer: PartLayer::Internal,
+            attachment: None,
             excavator_data: None,
             computer_data: None,
             inventory_data: None,

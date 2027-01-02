@@ -2,5 +2,6 @@ mass: 320000
 layer: Internal
 name: "cpu"
 dims: [2, 2]
+attachment: [[0, 0]]
 computer_data:
   ticks_per_cycle: 5

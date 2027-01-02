@@ -2,6 +2,7 @@ mass: 25000
 layer: Internal
 name: "rcs"
 dims: [1, 1]
+attachment: [[1, 0]]
 thruster_data:
   model: "LPP50-I"
   exhaust_velocity: 2000.0

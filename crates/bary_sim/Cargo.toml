@@ -22,3 +22,7 @@ postcard = { version = "1.2.0", features = ["alloc"] }
 [[bin]]
 name = "ship2png"
 path = "bin/ship2png.rs"
+
+[[bin]]
+name = "ship_builder"
+path = "bin/ship_builder.rs"

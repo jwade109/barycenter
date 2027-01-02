@@ -2,6 +2,7 @@ mass: 40000
 layer: Internal
 name: "docking-port"
 dims: [1, 4]
+attachment: [[-1, 0], [-1, 1], [-1, 2], [-1, 3]]
 docking_port_data:
   radius: 5.0
   distance: 0.125

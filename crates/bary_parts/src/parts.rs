@@ -31,6 +31,7 @@ pub struct PartPrototype {
     pub mass: Mass,
     pub dims: UVec2,
     pub layer: PartLayer,
+    pub attachment: Option<Vec<IVec2>>,
     pub excavator_data: Option<ExcavatorPrototype>,
     pub computer_data: Option<ComputerPrototype>,
     pub inventory_data: Option<InventoryPrototype>,

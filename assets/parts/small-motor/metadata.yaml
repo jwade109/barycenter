@@ -2,6 +2,7 @@ mass: 220000
 layer: Internal
 name: "small-motor"
 dims: [3, 2]
+attachment: [[2, 0], [2, 1]]
 thruster_data:
   model: "P40N"
   exhaust_velocity: 4700.0
