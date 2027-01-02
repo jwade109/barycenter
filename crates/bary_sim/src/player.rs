@@ -232,6 +232,11 @@ impl Player {
         }
 
         prop.set_accel(acc);
+
+        let pos = prop.pos();
+        let vel = prop.vel();
+
+        _ = self.try_attach_to_nearby_grid(&grids, pos, vel);
     }
 
     fn piloting_update(world: &mut World, player_id: Ent) {

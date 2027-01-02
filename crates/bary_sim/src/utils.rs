@@ -225,7 +225,7 @@ pub fn insert_part(
         get_proto_by_name(&world.prototypes, &instance.name).ok_or(BaryError::BadPartName)?;
     let proto = world.prototypes.try_get(proto_id)?;
 
-    let max_construction = instance.region.cell_count() as u16 * 10;
+    let max_construction = instance.region.cell_count() as u16 * 2;
 
     let part = Part {
         region: instance.region,
